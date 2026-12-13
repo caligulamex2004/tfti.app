@@ -16,6 +16,8 @@ class UserProfileSheet extends StatelessWidget {
   final Function(String uid, String name)? onReportUser;
   final Function(bool isCurrentlyGoated)? onToggleGoated;
   final Function(bool isCurrentlyBlocked)? onToggleBlocked;
+  final VoidCallback? onManageTeams;
+  final List<String>? teamNames;
 
   const UserProfileSheet({
     super.key,
@@ -28,6 +30,8 @@ class UserProfileSheet extends StatelessWidget {
     this.onReportUser,
     this.onToggleGoated,
     this.onToggleBlocked,
+    this.onManageTeams,
+    this.teamNames,
   });
 
   @override
@@ -119,6 +123,39 @@ class UserProfileSheet extends StatelessWidget {
                     ),
                     subtitle: const Text("Invite them to your future hangouts"),
                     onTap: () => onAddFriend!(targetUid, rawPhone, displayName),
+                  ),
+                ],
+                if (onManageTeams != null) ...[
+                  Divider(
+                    height: 1,
+                    color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
+                  ),
+                  ListTile(
+                    leading: Icon(
+                      Symbols.circles,
+                      color: primaryColor,
+                      size: 28,
+                    ),
+                    title: const Text(
+                      "Manage Teams",
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    subtitle: Text(
+                      teamNames != null && teamNames!.isNotEmpty
+                          ? teamNames!.join(', ')
+                          : (teamNames != null
+                                ? "Not in any teams yet"
+                                : "Add or remove from your teams"),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: Icon(
+                      Icons.chevron_right,
+                      color: isDark
+                          ? Colors.grey.shade600
+                          : Colors.grey.shade400,
+                    ),
+                    onTap: onManageTeams,
                   ),
                 ],
                 if (onToggleGoated != null) ...[

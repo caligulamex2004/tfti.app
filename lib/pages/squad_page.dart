@@ -17,6 +17,7 @@ import '../components/squad/qr_duo_sheet.dart';
 import '../components/squad/friend_list_feed.dart';
 import '../components/squad/contact_import_sheet.dart';
 import '../components/squad/squad_requests_section.dart';
+import '../components/teams/assign_teams_sheet.dart';
 import '../services/app_shortcut_service.dart';
 import '../services/app_toast.dart';
 import '../services/contact_service.dart';
@@ -413,6 +414,28 @@ class _SquadPageState extends State<SquadPage> {
     }
   }
 
+  void _openAssignTeamsForFriend({
+    required String friendUid,
+    required String friendName,
+    String? avatarUrl,
+    int? avatarColorValue,
+  }) {
+    if (!mounted) return;
+    final myUid = FirebaseAuth.instance.currentUser?.uid;
+    if (myUid == null) return;
+
+    AssignTeamsSheet.show(
+      context,
+      myUid: myUid,
+      friendUid: friendUid,
+      friendName: friendName,
+      friendAvatarUrl: avatarUrl,
+      friendAvatarColor: avatarColorValue != null
+          ? Color(avatarColorValue)
+          : Colors.blue.shade100,
+    );
+  }
+
   Future<void> _addFriend({
     required String overrideUsername,
     bool isFromQrCode = false,
@@ -458,7 +481,25 @@ class _SquadPageState extends State<SquadPage> {
       setState(() {
         _removedFriendUids.remove(targetUid);
       });
-      AppToast.success("Added @$input to the squad!");
+      final resolvedQrName =
+          ContactResolver.instance.resolveMiniProfileName(
+            targetPhone,
+            fallbackName: targetUser?.displayName ?? '@$input',
+          ) ??
+          ((targetUser?.displayName.isNotEmpty ?? false)
+              ? targetUser!.displayName
+              : '@$input');
+      AppToast.success(
+        "Added @$input to the squad!",
+        duration: const Duration(seconds: 5),
+        actionLabel: "Add to Teams",
+        onAction: () => _openAssignTeamsForFriend(
+          friendUid: targetUid,
+          friendName: resolvedQrName,
+          avatarUrl: targetUser?.avatarUrl,
+          avatarColorValue: targetUser?.avatarColor,
+        ),
+      );
     } else {
       await FriendService.sendSquadRequest(
         fromUid: myUid,
@@ -531,7 +572,19 @@ class _SquadPageState extends State<SquadPage> {
             ? displayName
             : (username.isNotEmpty ? '@$username' : 'friend'));
 
-    AppToast.success("Added $resolvedName to the squad!");
+    AppToast.success(
+      "Added $resolvedName to the squad!",
+      duration: const Duration(seconds: 5),
+      actionLabel: "Add to Teams",
+      onAction: () => _openAssignTeamsForFriend(
+        friendUid: targetUid,
+        friendName: resolvedName,
+        avatarUrl: user['avatarUrl'] as String?,
+        avatarColorValue: user['avatarColor'] is int
+            ? user['avatarColor'] as int
+            : null,
+      ),
+    );
   }
 
   @override
@@ -732,8 +785,19 @@ class _SquadPageState extends State<SquadPage> {
                 _removedFriendUids.remove(req.fromUid);
               });
             }
+            final reqName = req.displayName.isNotEmpty
+                ? req.displayName
+                : '@${req.username}';
             AppToast.success(
-              "Squadded up with ${req.displayName.isNotEmpty ? req.displayName : '@${req.username}'}!",
+              "Squadded up with $reqName!",
+              duration: const Duration(seconds: 5),
+              actionLabel: "Add to Teams",
+              onAction: () => _openAssignTeamsForFriend(
+                friendUid: req.fromUid,
+                friendName: reqName,
+                avatarUrl: req.avatarUrl,
+                avatarColorValue: req.avatarColor,
+              ),
             );
           },
           onPass: (req) async {

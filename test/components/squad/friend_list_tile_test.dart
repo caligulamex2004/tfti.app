@@ -26,6 +26,8 @@ void main() {
     bool isGoated = false,
     bool isBlocked = false,
     bool sortByScore = false,
+    List<String>? teamNames,
+    VoidCallback? onManageTeams,
     Future<bool> Function(DismissDirection)? confirmDismiss,
     Function(DismissDirection)? onDismissed,
   }) {
@@ -37,6 +39,8 @@ void main() {
           isGoated: isGoated,
           isBlocked: isBlocked,
           sortByScore: sortByScore,
+          teamNames: teamNames,
+          onManageTeams: onManageTeams,
           confirmDismiss: confirmDismiss ?? (_) async => true,
           onDismissed: onDismissed ?? (_) {},
         ),
@@ -94,12 +98,14 @@ void main() {
       expect(find.text('40'), findsOneWidget); // Mana
     });
 
-    testWidgets('Swipe to dismiss triggers confirmDismiss and onDismissed', (tester) async {
+    testWidgets('Swipe left triggers confirmDismiss and onDismissed without calling onManageTeams', (tester) async {
       bool confirmCalled = false;
       bool dismissedCalled = false;
+      bool manageTeamsCalled = false;
 
       await tester.pumpWidget(
         buildTile(
+          onManageTeams: () => manageTeamsCalled = true,
           confirmDismiss: (_) async {
             confirmCalled = true;
             return true;
@@ -116,7 +122,67 @@ void main() {
 
       expect(confirmCalled, isTrue);
       expect(dismissedCalled, isTrue);
+      expect(manageTeamsCalled, isFalse);
     });
+
+    testWidgets(
+      'Swipe right triggers onManageTeams and snaps back without dismissing tile',
+      (tester) async {
+        bool confirmCalled = false;
+        bool dismissedCalled = false;
+        bool manageTeamsCalled = false;
+
+        await tester.pumpWidget(
+          buildTile(
+            onManageTeams: () => manageTeamsCalled = true,
+            confirmDismiss: (_) async {
+              confirmCalled = true;
+              return true;
+            },
+            onDismissed: (_) {
+              dismissedCalled = true;
+            },
+          ),
+        );
+
+        // Drag from left to right to trigger team assignment
+        await tester.drag(find.text('Brock'), const Offset(500, 0));
+        await tester.pumpAndSettle();
+
+        expect(manageTeamsCalled, isTrue);
+        expect(confirmCalled, isFalse);
+        expect(dismissedCalled, isFalse);
+        // Tile snapped back and remains mounted
+        expect(find.text('Brock'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Tapping tile opens UserProfileSheet with Manage Teams row showing current team names',
+      (tester) async {
+        bool manageTeamsCalled = false;
+
+        await tester.pumpWidget(
+          buildTile(
+            teamNames: const ['Gym Crew', 'Work Besties'],
+            onManageTeams: () => manageTeamsCalled = true,
+          ),
+        );
+
+        await tester.tap(find.text('Brock'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Manage Teams'), findsOneWidget);
+        expect(find.text('Gym Crew, Work Besties'), findsOneWidget);
+
+        await tester.tap(find.text('Manage Teams'));
+        await tester.pumpAndSettle();
+
+        expect(manageTeamsCalled, isTrue);
+        // UserProfileSheet was popped before invoking onManageTeams
+        expect(find.text('Manage Teams'), findsNothing);
+      },
+    );
 
     testWidgets(
       'Renders contact name according to miniProfileFormat preference (Full, First, First+LastInitial, GivenName)',

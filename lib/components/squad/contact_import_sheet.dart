@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../../utils/phone_formatter.dart';
 import '../../utils/event_service.dart';
 import '../../services/contact_resolver.dart';
 import '../../services/contact_service.dart';
 import '../shared/app_avatar.dart';
+import '../teams/assign_teams_sheet.dart';
 
 class ContactImportSheet extends StatefulWidget {
   final List<Map<String, dynamic>> onTfti;
@@ -15,6 +17,17 @@ class ContactImportSheet extends StatefulWidget {
   final Function(String phone) onInviteSms;
   final Function(String uid) onFriendAdded;
 
+  /// Optional override for adding a contact (defaults to writing directly to Firestore).
+  final Future<void> Function(Map<String, dynamic> user)? onAddContact;
+
+  /// Optional override for assigning a newly added contact to Teams
+  /// (defaults to opening [AssignTeamsSheet]).
+  final Future<List<String>?> Function(
+    BuildContext context,
+    Map<String, dynamic> user,
+    String resolvedName,
+  )? onAssignTeams;
+
   const ContactImportSheet({
     super.key,
     required this.onTfti,
@@ -22,6 +35,8 @@ class ContactImportSheet extends StatefulWidget {
     required this.myUid,
     required this.onInviteSms,
     required this.onFriendAdded,
+    this.onAddContact,
+    this.onAssignTeams,
   });
 
   @override
@@ -30,6 +45,7 @@ class ContactImportSheet extends StatefulWidget {
 
 class _ContactImportSheetState extends State<ContactImportSheet> {
   final Set<String> _addedUids = {};
+  final Map<String, int> _assignedTeamCounts = {};
   final Set<String> _invitedPhones = {};
   late List<dynamic> _listItems;
 
@@ -246,27 +262,97 @@ class _ContactImportSheetState extends State<ContactImportSheet> {
                           overflow: TextOverflow.ellipsis,
                         ),
                         trailing: isAdded
-                            ? const Icon(
-                                Icons.check_circle,
-                                color: Colors.green,
-                                size: 32,
+                            ? InkWell(
+                                borderRadius: BorderRadius.circular(20),
+                                onTap: () async {
+                                  final List<String>? savedIds;
+                                  if (widget.onAssignTeams != null) {
+                                    savedIds = await widget.onAssignTeams!(
+                                      context,
+                                      item,
+                                      primaryName,
+                                    );
+                                  } else {
+                                    savedIds = await AssignTeamsSheet.show(
+                                      context,
+                                      myUid: widget.myUid,
+                                      friendUid: uid,
+                                      friendName: primaryName,
+                                      friendAvatarUrl: avatarUrl as String?,
+                                      friendAvatarColor: Color(avatarColor),
+                                    );
+                                  }
+                                  if (savedIds != null && mounted) {
+                                    final count = savedIds.length;
+                                    setState(() {
+                                      _assignedTeamCounts[uid] = count;
+                                    });
+                                  }
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: primaryColor.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: primaryColor.withValues(
+                                        alpha: 0.35,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.check_circle,
+                                        color: Colors.green,
+                                        size: 16,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Icon(
+                                        Symbols.circles,
+                                        color: primaryColor,
+                                        size: 15,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        (_assignedTeamCounts[uid] ?? 0) > 0
+                                            ? "${_assignedTeamCounts[uid]} ${_assignedTeamCounts[uid] == 1 ? 'Team' : 'Teams'}"
+                                            : "Teams",
+                                        style: TextStyle(
+                                          color: primaryColor,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               )
                             : ElevatedButton(
                                 onPressed: () async {
-                                  await FirebaseFirestore.instance
-                                      .collection('users')
-                                      .doc(widget.myUid)
-                                      .collection('friends')
-                                      .doc(uid)
-                                      .set({
-                                        'uid': uid,
-                                        'phoneNumber': item['phoneNumber'],
-                                        'addedAt': FieldValue.serverTimestamp(),
-                                      }, SetOptions(merge: true));
+                                  if (widget.onAddContact != null) {
+                                    await widget.onAddContact!(item);
+                                  } else {
+                                    await FirebaseFirestore.instance
+                                        .collection('users')
+                                        .doc(widget.myUid)
+                                        .collection('friends')
+                                        .doc(uid)
+                                        .set({
+                                          'uid': uid,
+                                          'phoneNumber': item['phoneNumber'],
+                                          'addedAt':
+                                              FieldValue.serverTimestamp(),
+                                        }, SetOptions(merge: true));
 
-                                  EventService.syncActiveEventsForUser(
-                                    widget.myUid,
-                                  );
+                                    EventService.syncActiveEventsForUser(
+                                      widget.myUid,
+                                    );
+                                  }
 
                                   if (!mounted) return;
                                   setState(() => _addedUids.add(uid));

@@ -6,6 +6,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../shared/user_profile_sheet.dart';
 import '../shared/app_avatar.dart';
 import '../../services/contact_resolver.dart';
+import '../../utils/theme_provider.dart';
 
 class FriendListTile extends StatelessWidget {
   final Map<String, dynamic> userData;
@@ -14,6 +15,8 @@ class FriendListTile extends StatelessWidget {
   final bool isBlocked;
   final bool sortByScore;
   final Widget? rankIcon;
+  final List<String>? teamNames;
+  final VoidCallback? onManageTeams;
   final Future<bool> Function(DismissDirection) confirmDismiss;
   final Function(DismissDirection) onDismissed;
 
@@ -25,6 +28,8 @@ class FriendListTile extends StatelessWidget {
     required this.isBlocked,
     required this.sortByScore,
     this.rankIcon,
+    this.teamNames,
+    this.onManageTeams,
     required this.confirmDismiss,
     required this.onDismissed,
   });
@@ -69,8 +74,39 @@ class FriendListTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Dismissible(
         key: ValueKey(uid),
-        direction: DismissDirection.endToStart,
+        direction: DismissDirection.horizontal,
+        dismissThresholds: const {
+          DismissDirection.startToEnd: 0.25,
+          DismissDirection.endToStart: 0.4,
+        },
         background: Container(
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.only(left: 24),
+          decoration: BoxDecoration(
+            color: primaryColor,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Symbols.circles,
+                color: themeProvider.onPrimaryColor,
+                size: 28,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                "Teams",
+                style: TextStyle(
+                  color: themeProvider.onPrimaryColor,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ),
+        secondaryBackground: Container(
           alignment: Alignment.centerRight,
           padding: const EdgeInsets.only(right: 24),
           decoration: BoxDecoration(
@@ -93,7 +129,14 @@ class FriendListTile extends StatelessWidget {
             ],
           ),
         ),
-        confirmDismiss: confirmDismiss,
+        confirmDismiss: (direction) async {
+          if (direction == DismissDirection.startToEnd) {
+            HapticFeedback.mediumImpact();
+            onManageTeams?.call();
+            return false;
+          }
+          return await confirmDismiss(direction);
+        },
         onDismissed: onDismissed,
         child: Container(
           decoration: BoxDecoration(
@@ -131,6 +174,13 @@ class FriendListTile extends StatelessWidget {
                     currentUserId: currentUserId,
                     isGoated: isGoated,
                     isBlocked: isBlocked,
+                    teamNames: teamNames,
+                    onManageTeams: onManageTeams != null
+                        ? () {
+                            Navigator.pop(ctx);
+                            onManageTeams!();
+                          }
+                        : null,
                     onToggleGoated: (currentGoated) async {
                       Navigator.pop(ctx);
                       HapticFeedback.mediumImpact();

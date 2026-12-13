@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'package:tftiapp/models/team_model.dart';
 import 'package:tftiapp/services/app_toast.dart';
+import 'package:tftiapp/services/team_service.dart';
 import 'package:tftiapp/services/user_cache_repository.dart';
 import 'package:tftiapp/services/contact_resolver.dart';
 import 'package:tftiapp/services/contact_service.dart';
 import 'package:tftiapp/utils/event_service.dart';
+import '../teams/assign_teams_sheet.dart';
 import 'friend_list_tile.dart';
 
 class FriendListFeed extends StatelessWidget {
@@ -45,6 +48,9 @@ class FriendListFeed extends StatelessWidget {
         data['uid'] = doc.id;
         final docData = doc.data() as Map<String, dynamic>? ?? {};
         data['isGoated'] = docData['isGoated'] ?? false;
+        data['circles'] = docData['circles'] is List
+            ? List<String>.from(docData['circles'] as List)
+            : <String>[];
         final phone = ContactHelper.pickPhone([
           docData['phoneNumber'],
           data['phoneNumber'],
@@ -102,7 +108,16 @@ class FriendListFeed extends StatelessWidget {
               }
             }
 
-            return StreamBuilder<QuerySnapshot>(
+            return StreamBuilder<List<TeamCircle>>(
+              stream: TeamService.teamsStream(myUid),
+              builder: (context, teamsSnap) {
+                final List<TeamCircle> myTeams = teamsSnap.data ?? const [];
+                final bool hasTeamsLoaded = teamsSnap.hasData;
+                final Map<String, String> teamNameById = {
+                  for (final t in myTeams) t.id: t.name,
+                };
+
+                return StreamBuilder<QuerySnapshot>(
               stream: FirebaseFirestore.instance
                   .collection('users')
                   .doc(myUid)
@@ -305,6 +320,36 @@ class FriendListFeed extends StatelessWidget {
 
                                   final String displayName =
                                       userData['displayName'] ?? "No Name";
+                                  final String rawPhone =
+                                      userData['phoneNumber'] ?? "";
+                                  final String resolvedFriendName =
+                                      ContactResolver.instance
+                                          .resolveMiniProfileName(
+                                            rawPhone,
+                                            fallbackName: displayName,
+                                          ) ??
+                                      ContactResolver.instance
+                                          .formatMiniProfileFallback(
+                                            displayName,
+                                          );
+                                  final List<String> friendCircleIds =
+                                      List<String>.from(
+                                        friendInitData['circles'] ?? const [],
+                                      );
+                                  final List<String> friendTeamNames =
+                                      friendCircleIds
+                                          .map((id) => teamNameById[id])
+                                          .whereType<String>()
+                                          .toList()
+                                        ..sort(
+                                          (a, b) => a.toLowerCase().compareTo(
+                                            b.toLowerCase(),
+                                          ),
+                                        );
+                                  final Color avatarColor =
+                                      userData['avatarColor'] is int
+                                      ? Color(userData['avatarColor'])
+                                      : Colors.blue.shade100;
 
                                   return FriendListTile(
                                     userData: userData,
@@ -314,6 +359,24 @@ class FriendListFeed extends StatelessWidget {
                                     isBlocked: blockedUids.contains(uid),
                                     sortByScore: sortByScore,
                                     rankIcon: rankIcon,
+                                    teamNames: friendTeamNames,
+                                    onManageTeams: () {
+                                      AssignTeamsSheet.show(
+                                        context,
+                                        myUid: myUid,
+                                        friendUid: uid,
+                                        friendName: resolvedFriendName,
+                                        friendAvatarUrl:
+                                            userData['avatarUrl'] as String?,
+                                        friendAvatarColor: avatarColor,
+                                        initialTeams:
+                                            hasTeamsLoaded ? myTeams : null,
+                                        initialSelectedCircleIds:
+                                            hasTeamsLoaded
+                                                ? friendCircleIds.toSet()
+                                                : null,
+                                      );
+                                    },
                                     confirmDismiss: (direction) async {
                                       HapticFeedback.mediumImpact();
                                       return await showDialog<bool>(
@@ -379,6 +442,8 @@ class FriendListFeed extends StatelessWidget {
                     );
                   },
                 );
+              },
+            );
               },
             );
           },
