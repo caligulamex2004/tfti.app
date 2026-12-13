@@ -1,85 +1,22 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../shared/app_avatar.dart';
+import '../shared/linkified_text.dart';
 import '../../services/contact_resolver.dart';
 
 // --- FULL DETAILS SHEET ---
 class FullDetailsSheet extends StatelessWidget {
   final String details;
+  final Future<void> Function(Uri uri)? onLinkTap;
 
-  const FullDetailsSheet({super.key, required this.details});
-
-  List<TextSpan> _buildLinkedTextSpans(
-    String text,
-    bool isDark,
-    Color primaryColor,
-  ) {
-    final List<TextSpan> spans = [];
-    final RegExp urlRegExp = RegExp(
-      r'((https?:www\.)|(https?:\/\/)|(www\.))[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9]{1,6}(\/[-a-zA-Z0-9()@:%_\+.~#?&\/=]*)?',
-      caseSensitive: false,
-    );
-    final matches = urlRegExp.allMatches(text);
-    int previousEnd = 0;
-
-    for (final match in matches) {
-      if (match.start > previousEnd) {
-        spans.add(
-          TextSpan(
-            text: text.substring(previousEnd, match.start),
-            style: TextStyle(
-              color: isDark ? Colors.grey.shade300 : Colors.black87,
-              height: 1.5,
-            ),
-          ),
-        );
-      }
-      final String url = match.group(0)!;
-      spans.add(
-        TextSpan(
-          text: url,
-          style: TextStyle(
-            color: primaryColor,
-            fontWeight: FontWeight.bold,
-            decoration: TextDecoration.underline,
-            height: 1.5,
-          ),
-          recognizer: TapGestureRecognizer()
-            ..onTap = () async {
-              HapticFeedback.lightImpact();
-              String launchUrlString = url;
-              if (!url.startsWith('http://') && !url.startsWith('https://')) {
-                launchUrlString = 'https://$url';
-              }
-              final Uri uri = Uri.parse(launchUrlString);
-              if (await canLaunchUrl(uri)) {
-                await launchUrl(uri, mode: LaunchMode.externalApplication);
-              }
-            },
-        ),
-      );
-      previousEnd = match.end;
-    }
-    if (previousEnd < text.length) {
-      spans.add(
-        TextSpan(
-          text: text.substring(previousEnd),
-          style: TextStyle(
-            color: isDark ? Colors.grey.shade300 : Colors.black87,
-            height: 1.5,
-          ),
-        ),
-      );
-    }
-    return spans;
-  }
+  const FullDetailsSheet({
+    super.key,
+    required this.details,
+    this.onLinkTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primaryColor = Theme.of(context).colorScheme.primary;
 
     return SafeArea(
       child: Container(
@@ -110,15 +47,19 @@ class FullDetailsSheet extends StatelessWidget {
             Flexible(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(20),
-                child: SelectableText.rich(
-                  TextSpan(
-                    children: _buildLinkedTextSpans(
-                      details,
-                      isDark,
-                      primaryColor,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: SelectionArea(
+                    child: LinkifiedText(
+                      text: details,
+                      style: TextStyle(
+                        fontSize: 16,
+                        height: 1.5,
+                        color: isDark ? Colors.grey.shade300 : Colors.black87,
+                      ),
+                      onLinkTap: onLinkTap,
                     ),
                   ),
-                  style: const TextStyle(fontSize: 16, height: 1.5),
                 ),
               ),
             ),

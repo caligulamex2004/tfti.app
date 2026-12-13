@@ -1,13 +1,19 @@
 import 'package:flutter/material.dart';
 
 import '../shared/info_card.dart';
+import '../shared/linkified_text.dart';
 import 'critical_alert_banner.dart';
 import 'details_bottom_sheets.dart';
 
 class EventDetailsCard extends StatelessWidget {
   final Map<String, dynamic> eventData;
+  final Future<void> Function(Uri uri)? onLinkTap;
 
-  const EventDetailsCard({super.key, required this.eventData});
+  const EventDetailsCard({
+    super.key,
+    required this.eventData,
+    this.onLinkTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +47,7 @@ class EventDetailsCard extends StatelessWidget {
           // 4. Render details text if it exists
           if (hasDetailsCondition)
             GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: () {
                 showModalBottomSheet(
                   context: context,
@@ -51,14 +58,17 @@ class EventDetailsCard extends StatelessWidget {
                       top: Radius.circular(20),
                     ),
                   ),
-                  builder: (ctx) => FullDetailsSheet(details: details),
+                  builder: (ctx) => FullDetailsSheet(
+                    details: details,
+                    onLinkTap: onLinkTap,
+                  ),
                 );
               },
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    details,
+                  LinkifiedText(
+                    text: details,
                     style: TextStyle(
                       fontSize: 15,
                       height: 1.5,
@@ -68,6 +78,7 @@ class EventDetailsCard extends StatelessWidget {
                     ),
                     maxLines: 4,
                     overflow: TextOverflow.ellipsis,
+                    onLinkTap: onLinkTap,
                   ),
                   if (details.length > 150 || details.contains('\n'))
                     Padding(
