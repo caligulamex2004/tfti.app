@@ -18,6 +18,8 @@ import '../components/shared/tcg_profile_card.dart';
 import '../components/shared/web_camera_photo_dialog.dart';
 import '../pages/preferences_page.dart';
 import '../services/app_toast.dart';
+import '../services/place_service.dart';
+import '../services/user_cache_repository.dart';
 import '../services/user_service.dart';
 import '../services/notification_service.dart';
 import '../utils/phone_formatter.dart';
@@ -68,23 +70,19 @@ class _AccountPageState extends State<AccountPage> {
     Colors.white,
   ];
 
+  bool _isSigningOutOrDeleting = false;
+
   @override
   void initState() {
     super.initState();
-    _nameController.addListener(_onFormChanged);
-    _statusController.addListener(_onFormChanged);
     _listenToUserData();
-  }
-
-  void _onFormChanged() {
-    setState(() {}); // Triggers live preview rebuild
   }
 
   @override
   void dispose() {
-    _nameController.removeListener(_onFormChanged);
-    _statusController.removeListener(_onFormChanged);
-    if (_hasLoadedInitialData && _nameController.text.trim().isNotEmpty) {
+    if (!_isSigningOutOrDeleting &&
+        _hasLoadedInitialData &&
+        _nameController.text.trim().isNotEmpty) {
       _autoSaveIdentity();
     }
     _userSub?.cancel();
@@ -420,6 +418,7 @@ class _AccountPageState extends State<AccountPage> {
     );
 
     if (shouldLogout == true) {
+      _isSigningOutOrDeleting = true;
       final user = FirebaseAuth.instance.currentUser;
       if (user != null) {
         try {
@@ -428,6 +427,8 @@ class _AccountPageState extends State<AccountPage> {
           debugPrint("Failed to remove FCM token on logout: $e");
         }
       }
+      UserCacheRepository.instance.clear();
+      PlaceService.clearCache();
       await FirebaseAuth.instance.signOut();
     }
   }
@@ -530,25 +531,28 @@ class _AccountPageState extends State<AccountPage> {
           ],
         ),
         const SizedBox(height: 12),
-        TcgProfileCard(
-          displayName: _nameController.text.trim().isNotEmpty
-              ? _nameController.text
-              : "No Name",
-          username: _currentUsername ?? "",
-          statusText: _statusController.text.trim(),
-          hp: _hp,
-          mana: _mana,
-          originDate: _originDate,
-          showPhone: _showPhoneNumber,
-          displayPhone: _showPhoneNumber && _phoneNumber.isNotEmpty
-              ? _phoneNumber
-              : "Hidden",
-          avatarUrl: _avatarUrl,
-          avatarColor: Color(_selectedColorValue),
-          isGoated: false,
-          isSelf: true,
-          onAvatarTap: _showAvatarOptions,
-          isUploadingAvatar: _isUploadingAvatar,
+        ListenableBuilder(
+          listenable: Listenable.merge([_nameController, _statusController]),
+          builder: (context, _) => TcgProfileCard(
+            displayName: _nameController.text.trim().isNotEmpty
+                ? _nameController.text
+                : "No Name",
+            username: _currentUsername ?? "",
+            statusText: _statusController.text.trim(),
+            hp: _hp,
+            mana: _mana,
+            originDate: _originDate,
+            showPhone: _showPhoneNumber,
+            displayPhone: _showPhoneNumber && _phoneNumber.isNotEmpty
+                ? _phoneNumber
+                : "Hidden",
+            avatarUrl: _avatarUrl,
+            avatarColor: Color(_selectedColorValue),
+            isGoated: false,
+            isSelf: true,
+            onAvatarTap: _showAvatarOptions,
+            isUploadingAvatar: _isUploadingAvatar,
+          ),
         ),
       ],
     );

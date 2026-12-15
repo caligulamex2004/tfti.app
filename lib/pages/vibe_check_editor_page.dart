@@ -485,6 +485,32 @@ class _VibeCheckEditorPageState extends State<VibeCheckEditorPage> {
         final loc = (opt['location'] as TextEditingController).text.trim();
         if (title.isNotEmpty || loc.isNotEmpty) return true;
       }
+      return false;
+    }
+
+    final initial = widget.eventData;
+    if (initial == null) return false;
+    if (_titleController.text.trim() != (initial['title'] ?? '').toString().trim()) {
+      return true;
+    }
+    if (_detailsController.text.trim() != (initial['details'] ?? '').toString().trim()) {
+      return true;
+    }
+    if (_selectedCoHostId != initial['coHostId']) return true;
+    if (_rsvpDeadlineOffset != (initial['rsvpDeadline'] ?? 0)) return true;
+
+    final rawOptions = initial['pollOptions'] as List<dynamic>? ?? const [];
+    if (rawOptions.length != _pollOptions.length) return true;
+    for (int i = 0; i < _pollOptions.length; i++) {
+      final orig = rawOptions[i] as Map<String, dynamic>? ?? const {};
+      final curTitle =
+          (_pollOptions[i]['title'] as TextEditingController).text.trim();
+      final curLoc =
+          (_pollOptions[i]['location'] as TextEditingController).text.trim();
+      if (curTitle != (orig['title'] ?? '').toString().trim() ||
+          curLoc != (orig['location'] ?? '').toString().trim()) {
+        return true;
+      }
     }
     return false;
   }

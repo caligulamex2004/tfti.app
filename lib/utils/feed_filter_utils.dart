@@ -31,16 +31,18 @@ class FeedFilterUtils {
       59,
     );
 
-    final startOfNextWeek = endOfThisWeek.add(
-      const Duration(seconds: 1),
+    final startOfNextWeek = DateTime(
+      now.year,
+      now.month,
+      now.day + daysToSunday + 1,
     );
-    final endOfNextWeek = startOfNextWeek.add(
-      const Duration(
-        days: 6,
-        hours: 23,
-        minutes: 59,
-        seconds: 59,
-      ),
+    final endOfNextWeek = DateTime(
+      now.year,
+      now.month,
+      now.day + daysToSunday + 7,
+      23,
+      59,
+      59,
     );
 
     final startOfThisMonth = DateTime(now.year, now.month, 1);
@@ -67,6 +69,9 @@ class FeedFilterUtils {
       59,
     );
 
+    final blockedSet = blockedUids.toSet();
+    final goatedSet = goatedUids.toSet();
+
     final List<Map<String, dynamic>> actionNeededEvents = [];
     final List<Map<String, dynamic>> agendaEvents = [];
     final List<Map<String, dynamic>> declinedEvents = [];
@@ -79,10 +84,10 @@ class FeedFilterUtils {
       final String hostId = eventData['hostId'] ?? '';
 
       // Skip blocked users
-      if (blockedUids.contains(hostId)) continue;
+      if (blockedSet.contains(hostId)) continue;
 
       // Filter by VIP status
-      if (filter == FeedFilter.vip && !goatedUids.contains(hostId)) {
+      if (filter == FeedFilter.vip && !goatedSet.contains(hostId)) {
         continue;
       }
 

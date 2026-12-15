@@ -16,6 +16,8 @@ class UserProfileSheet extends StatelessWidget {
   final Function(String uid, String name)? onReportUser;
   final Function(bool isCurrentlyGoated)? onToggleGoated;
   final Function(bool isCurrentlyBlocked)? onToggleBlocked;
+  final VoidCallback? onManageTeams;
+  final List<String>? teamNames;
 
   const UserProfileSheet({
     super.key,
@@ -28,6 +30,8 @@ class UserProfileSheet extends StatelessWidget {
     this.onReportUser,
     this.onToggleGoated,
     this.onToggleBlocked,
+    this.onManageTeams,
+    this.teamNames,
   });
 
   @override
@@ -49,16 +53,22 @@ class UserProfileSheet extends StatelessWidget {
                 ? ContactResolver.instance.resolveFullProfileName(rawPhone)
                 : null;
 
-        final Timestamp? createdAt =
+        final dynamic rawCreatedAt =
             userData['createdAt'] ?? userData['created_at'];
+        final DateTime? createdAtDt = rawCreatedAt is Timestamp
+            ? rawCreatedAt.toDate()
+            : (rawCreatedAt is DateTime ? rawCreatedAt : null);
         String originDate = "";
-        if (createdAt != null) {
-          final DateTime dt = createdAt.toDate();
+        if (createdAtDt != null) {
           originDate =
-              "Joined ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][dt.month - 1]} ${dt.year}";
+              "Joined ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][createdAtDt.month - 1]} ${createdAtDt.year}";
         }
 
-    return SafeArea(
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+      ),
+      child: SafeArea(
       child: Padding(
         padding: const EdgeInsets.only(bottom: 24.0),
         child: SizedBox(
@@ -102,7 +112,7 @@ class UserProfileSheet extends StatelessWidget {
 
                 const SizedBox(height: 24),
 
-                if (showAddButton && onAddFriend != null) ...[
+                if (!isSelf && showAddButton && onAddFriend != null) ...[
                   Divider(
                     height: 1,
                     color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
@@ -121,7 +131,40 @@ class UserProfileSheet extends StatelessWidget {
                     onTap: () => onAddFriend!(targetUid, rawPhone, displayName),
                   ),
                 ],
-                if (onToggleGoated != null) ...[
+                if (!isSelf && onManageTeams != null) ...[
+                  Divider(
+                    height: 1,
+                    color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
+                  ),
+                  ListTile(
+                    leading: Icon(
+                      Symbols.circles,
+                      color: primaryColor,
+                      size: 28,
+                    ),
+                    title: const Text(
+                      "Manage Teams",
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    subtitle: Text(
+                      teamNames != null && teamNames!.isNotEmpty
+                          ? teamNames!.join(', ')
+                          : (teamNames != null
+                                ? "Not in any teams yet"
+                                : "Add or remove from your teams"),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: Icon(
+                      Icons.chevron_right,
+                      color: isDark
+                          ? Colors.grey.shade600
+                          : Colors.grey.shade400,
+                    ),
+                    onTap: onManageTeams,
+                  ),
+                ],
+                if (!isSelf && onToggleGoated != null) ...[
                   Divider(
                     height: 1,
                     color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
@@ -143,7 +186,7 @@ class UserProfileSheet extends StatelessWidget {
                     onTap: () => onToggleGoated!(isGoated),
                   ),
                 ],
-                if (onToggleBlocked != null) ...[
+                if (!isSelf && onToggleBlocked != null) ...[
                   Divider(
                     height: 1,
                     color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
@@ -169,7 +212,7 @@ class UserProfileSheet extends StatelessWidget {
                     onTap: () => onToggleBlocked!(isBlocked),
                   ),
                 ],
-                if (onReportUser != null && targetUid != currentUserId) ...[
+                if (onReportUser != null && !isSelf) ...[
                   Divider(
                     height: 1,
                     color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
@@ -196,6 +239,7 @@ class UserProfileSheet extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
       },
     );

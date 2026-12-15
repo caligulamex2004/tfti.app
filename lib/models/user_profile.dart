@@ -46,14 +46,17 @@ class UserProfile {
   /// Handle with '@' prefix
   String get handle => username.startsWith('@') ? username : '@$username';
 
-  /// User Initials for Avatar Fallback
+  /// User Initials for Avatar Fallback (grapheme-cluster safe for emojis)
   String get initials {
     if (displayName.trim().isEmpty) return '?';
-    final parts = displayName.trim().split(' ').where((p) => p.isNotEmpty).toList();
+    final parts =
+        displayName.trim().split(' ').where((p) => p.isNotEmpty).toList();
     if (parts.length >= 2) {
-      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+      final first = parts[0].characters.first;
+      final second = parts[1].characters.first;
+      return '$first$second'.toUpperCase();
     }
-    return parts[0][0].toUpperCase();
+    return parts[0].characters.first.toUpperCase();
   }
 
   /// Resolved Color for Avatar Background

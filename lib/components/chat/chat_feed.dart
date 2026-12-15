@@ -5,7 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'message_bubble.dart';
 import 'message_action_sheets.dart';
 
-class ChatFeed extends StatelessWidget {
+class ChatFeed extends StatefulWidget {
   final String eventId;
   final List<Map<String, dynamic>> eventGuests;
   final ScrollController scrollController;
@@ -24,14 +24,39 @@ class ChatFeed extends StatelessWidget {
   });
 
   @override
+  State<ChatFeed> createState() => _ChatFeedState();
+}
+
+class _ChatFeedState extends State<ChatFeed> {
+  late Stream<QuerySnapshot> _messagesStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _messagesStream = _createMessagesStream();
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatFeed oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.eventId != widget.eventId) {
+      _messagesStream = _createMessagesStream();
+    }
+  }
+
+  Stream<QuerySnapshot> _createMessagesStream() {
+    return FirebaseFirestore.instance
+        .collection('events')
+        .doc(widget.eventId)
+        .collection('messages')
+        .orderBy('timestamp', descending: true)
+        .snapshots();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('events')
-          .doc(eventId)
-          .collection('messages')
-          .orderBy('timestamp', descending: true)
-          .snapshots(),
+      stream: _messagesStream,
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
@@ -56,7 +81,7 @@ class ChatFeed extends StatelessWidget {
         // --- PRE-CALCULATE FACE PILES ---
         Map<String, List<Map<String, dynamic>>> latestReadReceipts = {};
 
-        for (var guest in eventGuests) {
+        for (var guest in widget.eventGuests) {
           final lastRead = guest['lastReadChat'] as Timestamp?;
           if (lastRead != null) {
             for (var doc in messages) {
@@ -75,15 +100,14 @@ class ChatFeed extends StatelessWidget {
         }
 
         return ListView.builder(
-          controller: scrollController,
+          controller: widget.scrollController,
           reverse: true,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           itemCount: messages.length,
           itemBuilder: (context, index) {
             final doc = messages[index];
             final data = doc.data() as Map<String, dynamic>;
-            final isMe =
-                data['senderId'] == FirebaseAuth.instance.currentUser?.uid;
+            final isMe = data['senderId'] == currentUid;
 
             // NORMALIZER HELPER IMPORTED FROM message_action_sheets.dart
             final rawReactions = Map<String, dynamic>.from(
@@ -104,10 +128,10 @@ class ChatFeed extends StatelessWidget {
               mentionedUids: List<String>.from(data['mentionedUids'] ?? []),
               currentMsgTime: data['timestamp'] ?? Timestamp.now(),
               isMe: isMe,
-              myUid: FirebaseAuth.instance.currentUser?.uid,
+              myUid: currentUid,
               reactions: normalizedReactions,
               readBy: readBy,
-              eventGuests: eventGuests,
+              eventGuests: widget.eventGuests,
               isWhisper: data['isWhisper'] == true,
               whisperRecipientName: data['whisperRecipientName'],
               whisperRecipientId: data['whisperRecipientId'],
@@ -124,20 +148,23 @@ class ChatFeed extends StatelessWidget {
                   ),
                   builder: (ctx) => MessageOptionsSheet(
                     doc: doc,
-                    eventId: eventId,
-                    eventGuests: eventGuests,
+                    eventId: widget.eventId,
+                    eventGuests: widget.eventGuests,
                     currentUserId: currentUid,
-                    isSenderMuted: mutedSenderUids.contains(data['senderId']),
-                    onToggleMuteSender: onToggleMuteSender,
-                    onWhisperBack: onWhisperBack,
+                    isSenderMuted:
+                        widget.mutedSenderUids.contains(data['senderId']),
+                    onToggleMuteSender: widget.onToggleMuteSender,
+                    onWhisperBack: widget.onWhisperBack,
                     onAddReaction: () {
                       showModalBottomSheet(
                         context: context,
                         backgroundColor: Theme.of(
                           context,
                         ).scaffoldBackgroundColor,
-                        builder: (ctx2) =>
-                            MessageEmojiPickerSheet(doc: doc, eventId: eventId),
+                        builder: (ctx2) => MessageEmojiPickerSheet(
+                          doc: doc,
+                          eventId: widget.eventId,
+                        ),
                       );
                     },
                   ),
@@ -152,8 +179,10 @@ class ChatFeed extends StatelessWidget {
                       top: Radius.circular(20),
                     ),
                   ),
-                  builder: (ctx) =>
-                      MessageReadBySheet(doc: doc, eventGuests: eventGuests),
+                  builder: (ctx) => MessageReadBySheet(
+                    doc: doc,
+                    eventGuests: widget.eventGuests,
+                  ),
                 );
               },
               onReactionsTap: (reactions) {
@@ -165,8 +194,10 @@ class ChatFeed extends StatelessWidget {
                       top: Radius.circular(20),
                     ),
                   ),
-                  builder: (ctx) =>
-                      MessageReactionsSheet(doc: doc, eventGuests: eventGuests),
+                  builder: (ctx) => MessageReactionsSheet(
+                    doc: doc,
+                    eventGuests: widget.eventGuests,
+                  ),
                 );
               },
             );

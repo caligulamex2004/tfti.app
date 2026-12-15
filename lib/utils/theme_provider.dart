@@ -35,6 +35,7 @@ class ThemeProvider extends ChangeNotifier {
   static const String _themePrefKey = 'selected_theme';
 
   AppTheme _currentTheme = AppTheme.original;
+  bool _hasExplicitSelection = false;
   AppTheme get currentTheme => _currentTheme;
 
   ThemeProvider() {
@@ -561,6 +562,7 @@ class ThemeProvider extends ChangeNotifier {
 
   // --- LOGIC WITH ERROR HANDLING ---
   Future<void> setTheme(AppTheme theme) async {
+    _hasExplicitSelection = true;
     _currentTheme = theme;
     notifyListeners();
 
@@ -575,6 +577,7 @@ class ThemeProvider extends ChangeNotifier {
   Future<void> _loadTheme() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (_hasExplicitSelection) return;
       final int? savedThemeIndex = prefs.getInt(_themePrefKey);
 
       if (savedThemeIndex != null &&

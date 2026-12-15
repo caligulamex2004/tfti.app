@@ -9,6 +9,16 @@ Future<void> reloadWebPage() async {
     if (sw != null) {
       final registrations = await sw.getRegistrations();
       for (final dynamic reg in registrations) {
+        final scriptUrl =
+            (reg.active?.scriptURL ??
+                    reg.waiting?.scriptURL ??
+                    reg.installing?.scriptURL ??
+                    '')
+                .toString();
+        // Preserve firebase-messaging-sw.js so Web Push subscriptions remain active.
+        if (scriptUrl.contains('firebase-messaging-sw.js')) {
+          continue;
+        }
         await reg.unregister();
       }
     }

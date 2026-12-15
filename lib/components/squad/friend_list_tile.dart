@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../shared/user_profile_sheet.dart';
 import '../shared/app_avatar.dart';
+import '../../services/app_toast.dart';
 import '../../services/contact_resolver.dart';
+import '../../services/friend_service.dart';
+import '../../services/user_service.dart';
+import '../../utils/theme_provider.dart';
 
 class FriendListTile extends StatelessWidget {
   final Map<String, dynamic> userData;
@@ -14,6 +17,8 @@ class FriendListTile extends StatelessWidget {
   final bool isBlocked;
   final bool sortByScore;
   final Widget? rankIcon;
+  final List<String>? teamNames;
+  final VoidCallback? onManageTeams;
   final Future<bool> Function(DismissDirection) confirmDismiss;
   final Function(DismissDirection) onDismissed;
 
@@ -25,6 +30,8 @@ class FriendListTile extends StatelessWidget {
     required this.isBlocked,
     required this.sortByScore,
     this.rankIcon,
+    this.teamNames,
+    this.onManageTeams,
     required this.confirmDismiss,
     required this.onDismissed,
   });
@@ -69,31 +76,97 @@ class FriendListTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Dismissible(
         key: ValueKey(uid),
-        direction: DismissDirection.endToStart,
-        background: Container(
-          alignment: Alignment.centerRight,
-          padding: const EdgeInsets.only(right: 24),
-          decoration: BoxDecoration(
-            color: Colors.red,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: const Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.person_remove, color: Colors.white, size: 28),
-              SizedBox(height: 4),
-              Text(
-                "Remove",
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
+        direction: onManageTeams != null
+            ? DismissDirection.horizontal
+            : DismissDirection.endToStart,
+        dismissThresholds: const {
+          DismissDirection.startToEnd: 0.25,
+          DismissDirection.endToStart: 0.4,
+        },
+        background: onManageTeams != null
+            ? Container(
+                alignment: Alignment.centerLeft,
+                padding: const EdgeInsets.only(left: 24),
+                decoration: BoxDecoration(
+                  color: primaryColor,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Symbols.circles,
+                      color: themeProvider.onPrimaryColor,
+                      size: 28,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      "Teams",
+                      style: TextStyle(
+                        color: themeProvider.onPrimaryColor,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            : Container(
+                alignment: Alignment.centerRight,
+                padding: const EdgeInsets.only(right: 24),
+                decoration: BoxDecoration(
+                  color: Colors.red,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.person_remove, color: Colors.white, size: 28),
+                    SizedBox(height: 4),
+                    Text(
+                      "Remove",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-        ),
-        confirmDismiss: confirmDismiss,
+        secondaryBackground: onManageTeams != null
+            ? Container(
+                alignment: Alignment.centerRight,
+                padding: const EdgeInsets.only(right: 24),
+                decoration: BoxDecoration(
+                  color: Colors.red,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.person_remove, color: Colors.white, size: 28),
+                    SizedBox(height: 4),
+                    Text(
+                      "Remove",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            : null,
+        confirmDismiss: (direction) async {
+          if (direction == DismissDirection.startToEnd) {
+            HapticFeedback.mediumImpact();
+            onManageTeams?.call();
+            return false;
+          }
+          return await confirmDismiss(direction);
+        },
         onDismissed: onDismissed,
         child: Container(
           decoration: BoxDecoration(
@@ -131,35 +204,37 @@ class FriendListTile extends StatelessWidget {
                     currentUserId: currentUserId,
                     isGoated: isGoated,
                     isBlocked: isBlocked,
+                    teamNames: teamNames,
+                    onManageTeams: onManageTeams != null
+                        ? () {
+                            Navigator.pop(ctx);
+                            onManageTeams!();
+                          }
+                        : null,
                     onToggleGoated: (currentGoated) async {
                       Navigator.pop(ctx);
                       HapticFeedback.mediumImpact();
-                      await FirebaseFirestore.instance
-                          .collection('users')
-                          .doc(currentUserId)
-                          .collection('friends')
-                          .doc(uid)
-                          .set({
-                            'isGoated': !currentGoated,
-                          }, SetOptions(merge: true));
+                      try {
+                        await FriendService.toggleGoated(
+                          myUid: currentUserId,
+                          friendUid: uid,
+                          isGoated: !currentGoated,
+                        );
+                      } catch (e) {
+                        AppToast.error('Could not update VIP status.');
+                      }
                     },
                     onToggleBlocked: (currentBlocked) async {
                       Navigator.pop(ctx);
                       HapticFeedback.heavyImpact();
-                      if (currentBlocked) {
-                        await FirebaseFirestore.instance
-                            .collection('users')
-                            .doc(currentUserId)
-                            .update({
-                              'blockedUids': FieldValue.arrayRemove([uid]),
-                            });
-                      } else {
-                        await FirebaseFirestore.instance
-                            .collection('users')
-                            .doc(currentUserId)
-                            .update({
-                              'blockedUids': FieldValue.arrayUnion([uid]),
-                            });
+                      try {
+                        await UserService.toggleBlockUser(
+                          myUid: currentUserId,
+                          targetUid: uid,
+                          isBlocked: !currentBlocked,
+                        );
+                      } catch (e) {
+                        AppToast.error('Could not update block status.');
                       }
                     },
                   ),

@@ -289,12 +289,16 @@ class _ChatPageState extends State<ChatPage> {
 
   void _insertMention(String usernameTag) {
     final text = _messageController.text;
-    final cursorPosition = _messageController.selection.base.offset;
+    final rawOffset = _messageController.selection.base.offset;
+    final cursorPosition =
+        rawOffset < 0 ? text.length : rawOffset.clamp(0, text.length);
     final textBeforeCursor = text.substring(0, cursorPosition);
     final textAfterCursor = text.substring(cursorPosition);
 
     final words = textBeforeCursor.split(RegExp(r'\s+'));
-    words.removeLast();
+    if (words.isNotEmpty) {
+      words.removeLast();
+    }
 
     final newTextBeforeCursor = words.isEmpty
         ? '@$usernameTag '
@@ -423,7 +427,7 @@ class _ChatPageState extends State<ChatPage> {
           .collection('users')
           .doc(user.uid)
           .get();
-      final userData = userDoc.data() as Map<String, dynamic>;
+      final userData = userDoc.data() ?? <String, dynamic>{};
 
       List<String> mentionedUids = [];
       final words = text.split(RegExp(r'\s+'));
@@ -482,15 +486,29 @@ class _ChatPageState extends State<ChatPage> {
             });
       }
 
-      _scrollController.animateTo(
-        0.0,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOut,
-      );
+      if (mounted && _scrollController.hasClients) {
+        _scrollController.animateTo(
+          0.0,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
 
       _markChatAsRead();
     } catch (e) {
       debugPrint("Error sending message: $e");
+      if (mounted) {
+        if (text.isNotEmpty && _messageController.text.isEmpty) {
+          _messageController.text = text;
+          _messageController.selection = TextSelection.fromPosition(
+            TextPosition(offset: text.length),
+          );
+        }
+        if (activeWhisper != null && _whisperRecipient == null) {
+          setState(() => _whisperRecipient = activeWhisper);
+        }
+      }
+      AppToast.error('Failed to send message. Please try again.');
     }
   }
 

@@ -51,22 +51,32 @@ class _WebCameraDialogState extends State<_WebCameraDialog> {
   }
 
   Future<void> _initWebcam() async {
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
+    if (mounted && (!_isLoading || _errorMessage != null)) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+    }
 
     try {
       final mediaDevices = html.window.navigator.mediaDevices;
       if (mediaDevices == null) {
-        setState(() {
-          _errorMessage = "Camera access is not supported by your browser.";
-          _isLoading = false;
-        });
+        if (mounted) {
+          setState(() {
+            _errorMessage = "Camera access is not supported by your browser.";
+            _isLoading = false;
+          });
+        }
         return;
       }
 
       final stream = await mediaDevices.getUserMedia({'video': true});
+      if (!mounted) {
+        for (final track in stream.getTracks()) {
+          track.stop();
+        }
+        return;
+      }
       _mediaStream = stream;
 
       final video = html.VideoElement()
@@ -81,6 +91,14 @@ class _WebCameraDialogState extends State<_WebCameraDialog> {
       try {
         await video.play();
       } catch (_) {}
+
+      if (!mounted) {
+        for (final track in stream.getTracks()) {
+          track.stop();
+        }
+        _mediaStream = null;
+        return;
+      }
 
       _videoElement = video;
       final viewId = 'webcam-capture-${DateTime.now().millisecondsSinceEpoch}';

@@ -390,7 +390,7 @@ class _SquadNeedsRailState extends State<SquadNeedsRail> {
             onPressed: () => _showQuickAddDialog(context, primaryColor),
             style: ElevatedButton.styleFrom(
               backgroundColor: primaryColor,
-              foregroundColor: Colors.white,
+              foregroundColor: Theme.of(context).colorScheme.onPrimary,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
               ),
@@ -651,7 +651,7 @@ class SquadNeedCardAction extends StatelessWidget {
             onPressed: onClaim,
             style: ElevatedButton.styleFrom(
               backgroundColor: primaryColor,
-              foregroundColor: Colors.white,
+              foregroundColor: Theme.of(context).colorScheme.onPrimary,
               padding: EdgeInsets.zero,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),

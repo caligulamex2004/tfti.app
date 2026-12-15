@@ -53,12 +53,12 @@ void main() async {
 
   try {
     if (!kIsWeb) {
-      if (Platform.isIOS) {
-        await Purchases.configure(PurchasesConfiguration("YOUR_APPLE_API_KEY"));
-      } else if (Platform.isAndroid) {
-        await Purchases.configure(
-          PurchasesConfiguration("YOUR_GOOGLE_API_KEY"),
-        );
+      const appleApiKey = String.fromEnvironment('REVENUECAT_APPLE_API_KEY');
+      const googleApiKey = String.fromEnvironment('REVENUECAT_GOOGLE_API_KEY');
+      if (Platform.isIOS && appleApiKey.isNotEmpty) {
+        await Purchases.configure(PurchasesConfiguration(appleApiKey));
+      } else if (Platform.isAndroid && googleApiKey.isNotEmpty) {
+        await Purchases.configure(PurchasesConfiguration(googleApiKey));
       }
     }
   } catch (e) {
@@ -148,6 +148,12 @@ class AuthWrapper extends StatelessWidget {
     return StreamBuilder<User?>(
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return Scaffold(
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            body: const Center(child: CircularProgressIndicator()),
+          );
+        }
         if (snapshot.hasData) {
           return const MainShell();
         }
@@ -170,6 +176,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   // Ghost Badge Fix: Keep track of REAL pending invites
   bool _hasRealPending = false;
+  int _pendingInvitesSeq = 0;
   StreamSubscription? _pendingInvitesSub;
 
   final GlobalKey _contentKey = GlobalKey();
@@ -193,6 +200,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     _listenToPendingInvites(); // Initialize the smart badge listener
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _consumePendingShortcut();
+      _consumePendingNotificationRoute();
     });
   }
 
@@ -253,6 +261,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     }
   }
 
+  void _consumePendingNotificationRoute() {
+    final pending = _pendingNotificationRoute;
+    if (pending == null) return;
+    _pendingNotificationRoute = null;
+    unawaited(handleNotificationRouting(pending));
+  }
+
   // --- SMART BADGE LISTENER ---
   // This replaces the old StreamBuilder. It fetches pending invites and cross-references
   // them against the actual event time to ensure they aren't "Ghost Badges".
@@ -265,46 +280,55 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         .where('uid', isEqualTo: user.uid)
         .where('status', isEqualTo: 'pending')
         .snapshots()
-        .listen((snap) async {
-          final now = DateTime.now();
+        .listen(
+          (snap) async {
+            final int seq = ++_pendingInvitesSeq;
+            final now = DateTime.now();
 
-          final eventIds = snap.docs
-              .where((doc) => doc.data()['isHidden'] != true)
-              .map((doc) => doc.reference.parent.parent?.id)
-              .whereType<String>()
-              .toSet();
+            final eventIds = snap.docs
+                .where((doc) => doc.data()['isHidden'] != true)
+                .map((doc) => doc.reference.parent.parent?.id)
+                .whereType<String>()
+                .toSet();
 
-          if (eventIds.isEmpty) {
-            if (mounted) setState(() => _hasRealPending = false);
-            return;
-          }
-
-          final eventsMap = await UserCacheRepository.instance.getEvents(
-            eventIds,
-          );
-
-          bool foundRealPending = false;
-          for (final eventId in eventIds) {
-            final event = eventsMap[eventId];
-            if (event == null) continue;
-
-            final bool isPast = event.isCurrentlyPast(now);
-            final bool isPastDeadline = now.isAfter(event.rsvpDeadlineTime);
-            final bool isActuallyDeclined =
-                isPastDeadline && !event.isVibeCheck;
-
-            if (!isPast && !isActuallyDeclined) {
-              foundRealPending = true;
-              break;
+            if (eventIds.isEmpty) {
+              if (mounted && seq == _pendingInvitesSeq) {
+                setState(() => _hasRealPending = false);
+              }
+              return;
             }
-          }
 
-          if (mounted) {
-            setState(() {
-              _hasRealPending = foundRealPending;
-            });
-          }
-        });
+            final eventsMap = await UserCacheRepository.instance.getEvents(
+              eventIds,
+            );
+            if (!mounted || seq != _pendingInvitesSeq) return;
+
+            bool foundRealPending = false;
+            for (final eventId in eventIds) {
+              final event = eventsMap[eventId];
+              if (event == null) continue;
+
+              final bool isPast = event.isCurrentlyPast(now);
+              final bool isPastDeadline = now.isAfter(event.rsvpDeadlineTime);
+              final bool isActuallyDeclined =
+                  isPastDeadline && !event.isVibeCheck;
+
+              if (!isPast && !isActuallyDeclined) {
+                foundRealPending = true;
+                break;
+              }
+            }
+
+            if (mounted && seq == _pendingInvitesSeq) {
+              setState(() {
+                _hasRealPending = foundRealPending;
+              });
+            }
+          },
+          onError: (Object error) {
+            debugPrint('Pending invites listener error: $error');
+          },
+        );
   }
 
   Future<void> _clearAppBadge() async {
@@ -358,19 +382,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         }
       } catch (healErr) {
         debugPrint('Profile self-healing check error: $healErr');
-      }
-
-      // One-time build migration: ensure user phone visibility is reverted to show phone number by default
-      final prefs = await SharedPreferences.getInstance();
-      final hasReverted =
-          prefs.getBool('phone_visibility_reverted_to_show_v1') ?? false;
-      if (!hasReverted) {
-        await prefs.setBool('phone_visibility_reverted_to_show_v1', true);
-        await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-          'showPhoneNumber': true,
-          'isPhonePublic': true,
-          'isSearchableByPhone': true,
-        }, SetOptions(merge: true));
       }
     } catch (e) {
       debugPrint('FCM Token sync error: $e');
@@ -526,12 +537,24 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   }
 }
 
+Map<String, dynamic>? _pendingNotificationRoute;
+
 Future<void> handleNotificationRouting(Map<String, dynamic> data) async {
   await BadgeService.instance.clearBadge();
-  final eventId = data['eventId'];
-  final type = data['type'];
+  final rawEventId = data['eventId'];
+  final String? eventId = rawEventId is String && rawEventId.trim().isNotEmpty
+      ? rawEventId.trim()
+      : null;
+  final type = data['type']?.toString();
 
   if (eventId == null) return;
+
+  // Defer routing until a user is signed in so cold-start taps/URL params
+  // don't hit PERMISSION_DENIED or push routes over LoginPage.
+  if (FirebaseAuth.instance.currentUser == null) {
+    _pendingNotificationRoute = Map<String, dynamic>.from(data);
+    return;
+  }
 
   try {
     final doc = await FirebaseFirestore.instance
@@ -544,8 +567,9 @@ Future<void> handleNotificationRouting(Map<String, dynamic> data) async {
       return;
     }
 
-    final eventData = doc.data() as Map<String, dynamic>;
-    final eventTitle = eventData['title'] ?? 'Event';
+    final eventData = doc.data();
+    if (eventData == null) return;
+    final eventTitle = eventData['title']?.toString() ?? 'Event';
 
     // Only wait briefly on cold start while Navigator mounts; navigate immediately when warm.
     if (navigatorKey.currentState == null) {

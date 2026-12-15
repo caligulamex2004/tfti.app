@@ -80,7 +80,6 @@ class _HangoutEditorPageState extends State<HangoutEditorPage> {
 
   // Squad Needs (Create Mode — local list)
   final List<String> _roles = [];
-  final _roleInputController = TextEditingController();
 
   // Co-Captain State
   String? _selectedCoHostId;
@@ -190,32 +189,31 @@ class _HangoutEditorPageState extends State<HangoutEditorPage> {
       daysToAdd = 14;
     }
 
-    DateTime current = start;
-
     for (int i = 1; i < _recurringInstances; i++) {
       if (_recurringFrequency == 'monthly') {
-        int newYear = current.year;
-        int newMonth = current.month + 1;
-        if (newMonth > 12) {
-          newMonth = 1;
-          newYear++;
-        }
-        int daysInNewMonth = DateTime(newYear, newMonth + 1, 0).day;
-        int newDay = current.day > daysInNewMonth
-            ? daysInNewMonth
-            : current.day;
+        final int totalMonths = (start.month - 1) + i;
+        final int newYear = start.year + (totalMonths ~/ 12);
+        final int newMonth = (totalMonths % 12) + 1;
+        final int daysInNewMonth = DateTime(newYear, newMonth + 1, 0).day;
+        final int newDay =
+            start.day > daysInNewMonth ? daysInNewMonth : start.day;
 
-        current = DateTime(
-          newYear,
-          newMonth,
-          newDay,
-          current.hour,
-          current.minute,
+        dates.add(
+          DateTime(newYear, newMonth, newDay, start.hour, start.minute),
         );
       } else {
-        current = current.add(Duration(days: daysToAdd));
+        // Construct via calendar day arithmetic to preserve local wall-clock
+        // time across DST transitions.
+        dates.add(
+          DateTime(
+            start.year,
+            start.month,
+            start.day + (i * daysToAdd),
+            start.hour,
+            start.minute,
+          ),
+        );
       }
-      dates.add(current);
     }
     return dates;
   }
@@ -244,7 +242,29 @@ class _HangoutEditorPageState extends State<HangoutEditorPage> {
       if (_detailsController.text.trim().isNotEmpty) return true;
       if (_bannerImagePath != null || _bannerImageBytes != null) return true;
       if (_roles.isNotEmpty) return true;
+      return false;
     }
+
+    final initial = widget.eventData;
+    if (initial == null) return false;
+    if (_titleController.text.trim() != (initial['title'] ?? '').toString().trim()) {
+      return true;
+    }
+    if (_locController.text.trim() != (initial['location'] ?? '').toString().trim()) {
+      return true;
+    }
+    if (_detailsController.text.trim() != (initial['details'] ?? '').toString().trim()) {
+      return true;
+    }
+    if (_bannerImagePath != null || _bannerImageBytes != null || _removeBanner) {
+      return true;
+    }
+    if (_selectedCoHostId != initial['coHostId']) return true;
+    if (_isImportantDetails != (initial['isImportantDetails'] ?? false)) {
+      return true;
+    }
+    if (_rsvpDeadlineOffset != (initial['rsvpDeadline'] ?? 0)) return true;
+    if (_keepAliveDays != (initial['keepAliveDays'] ?? 0)) return true;
     return false;
   }
 
@@ -275,7 +295,6 @@ class _HangoutEditorPageState extends State<HangoutEditorPage> {
     _titleController.dispose();
     _locController.dispose();
     _detailsController.dispose();
-    _roleInputController.dispose();
     super.dispose();
   }
 
@@ -682,10 +701,10 @@ class _HangoutEditorPageState extends State<HangoutEditorPage> {
         body: GestureDetector(
           onTap: () => FocusScope.of(context).unfocus(),
           behavior: HitTestBehavior.opaque,
-          child: _isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : CustomScrollView(
-                  slivers: [
+          child: Stack(
+            children: [
+              CustomScrollView(
+                slivers: [
                     SharedSliverAppBar(
                       title: appBarTitle,
                       collapsedTitle: appBarTitle,
@@ -1171,6 +1190,17 @@ class _HangoutEditorPageState extends State<HangoutEditorPage> {
                     ),
                   ],
                 ),
+              if (_isLoading)
+                Positioned.fill(
+                  child: ColoredBox(
+                    color: Theme.of(context)
+                        .scaffoldBackgroundColor
+                        .withValues(alpha: 0.7),
+                    child: const Center(child: CircularProgressIndicator()),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );

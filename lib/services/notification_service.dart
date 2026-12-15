@@ -54,6 +54,7 @@ class NotificationService {
     _foregroundStreamController.add(message);
   }
 
+  StreamSubscription<RemoteMessage>? _onMessageSub;
   StreamSubscription<String>? _tokenRefreshSub;
   bool _initialized = false;
   Future<void> Function(Map<String, dynamic> data)? _onNotificationTap;
@@ -183,12 +184,22 @@ class NotificationService {
     _initialized = true;
 
     // Listen for foreground push messages
-    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+    _onMessageSub = FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       debugPrint(
         '📬 Foreground FCM Message: ${message.notification?.title} - ${message.notification?.body}',
       );
-      BadgeService.instance.incrementBadge();
-      _foregroundStreamController.add(message);
+      final incomingEventId = message.data['eventId']?.toString();
+      final incomingType = message.data['type']?.toString() ?? '';
+      final isViewingActiveChat =
+          activeChatEventId != null &&
+          incomingEventId == activeChatEventId &&
+          (incomingType == 'chat' || incomingType == 'chat_mention');
+      if (!isViewingActiveChat) {
+        BadgeService.instance.incrementBadge();
+      }
+      if (!_foregroundStreamController.isClosed) {
+        _foregroundStreamController.add(message);
+      }
     });
 
     // Listen for FCM token rotations
@@ -331,9 +342,17 @@ class NotificationService {
       }
 
       if (currentToken != null && currentToken.isNotEmpty) {
-        await FirebaseFirestore.instance.collection('users').doc(uid).update({
+        final userRef = FirebaseFirestore.instance.collection('users').doc(uid);
+        final updatePayload = <String, dynamic>{
           'fcmTokens': FieldValue.arrayRemove([currentToken]),
-        });
+        };
+        try {
+          final snap = await userRef.get();
+          if (snap.data()?['fcmToken'] == currentToken) {
+            updatePayload['fcmToken'] = FieldValue.delete();
+          }
+        } catch (_) {}
+        await userRef.update(updatePayload);
         debugPrint('Device token removed on logout.');
       }
     } catch (e) {
@@ -342,7 +361,11 @@ class NotificationService {
   }
 
   void dispose() {
+    _onMessageSub?.cancel();
+    _onMessageSub = null;
     _tokenRefreshSub?.cancel();
+    _tokenRefreshSub = null;
+    _initialized = false;
     _foregroundStreamController.close();
   }
 }

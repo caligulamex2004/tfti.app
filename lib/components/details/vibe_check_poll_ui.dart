@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../services/app_toast.dart';
+import '../../utils/batch_writer.dart';
 
-class VibeCheckPollUI extends StatelessWidget {
+class VibeCheckPollUI extends StatefulWidget {
   final String eventId;
   final Map<String, dynamic> eventData;
   final Map<String, dynamic> myInviteData;
@@ -19,79 +21,123 @@ class VibeCheckPollUI extends StatelessWidget {
     this.isLocked = false,
   });
 
+  @override
+  State<VibeCheckPollUI> createState() => _VibeCheckPollUIState();
+}
+
+class _VibeCheckPollUIState extends State<VibeCheckPollUI> {
+  late Stream<QuerySnapshot> _invitationsStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _invitationsStream = _createInvitationsStream();
+  }
+
+  @override
+  void didUpdateWidget(covariant VibeCheckPollUI oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.eventId != widget.eventId) {
+      _invitationsStream = _createInvitationsStream();
+    }
+  }
+
+  Stream<QuerySnapshot> _createInvitationsStream() {
+    return FirebaseFirestore.instance
+        .collection('events')
+        .doc(widget.eventId)
+        .collection('invitations')
+        .snapshots();
+  }
+
   Future<void> _castVote(String optionId) async {
-    if (isLocked) return;
+    if (widget.isLocked) return;
 
-    final status = myInviteData['status'] ?? 'pending';
-    if (status != 'going' && !isHost) return;
+    final status = widget.myInviteData['status'] ?? 'pending';
+    if (status != 'going' && !widget.isHost) return;
 
-    List<String> currentVotes = List<String>.from(myInviteData['votes'] ?? []);
+    List<String> currentVotes = List<String>.from(
+      widget.myInviteData['votes'] ?? [],
+    );
     if (currentVotes.contains(optionId)) {
       currentVotes.remove(optionId);
     } else {
       currentVotes.add(optionId);
     }
 
-    final eventRef = FirebaseFirestore.instance
-        .collection('events')
-        .doc(eventId);
-    final inviteRef = eventRef.collection('invitations').doc(myUid);
-    final batch = FirebaseFirestore.instance.batch();
+    try {
+      final eventRef = FirebaseFirestore.instance
+          .collection('events')
+          .doc(widget.eventId);
+      final inviteRef = eventRef.collection('invitations').doc(widget.myUid);
+      final batch = FirebaseFirestore.instance.batch();
 
-    batch.set(inviteRef, {
-      'uid': myUid,
-      'votes': currentVotes,
-    }, SetOptions(merge: true));
+      batch.set(inviteRef, {
+        'uid': widget.myUid,
+        'votes': currentVotes,
+      }, SetOptions(merge: true));
 
-    final evSnap = await eventRef.get();
-    if (evSnap.exists) {
-      final evData = evSnap.data() as Map<String, dynamic>;
-      if (evData['type'] == 'vibe_check' &&
-          evData['isTieBreakerNeeded'] == true) {
-        batch.update(eventRef, {'isTieBreakerNeeded': false});
+      final evSnap = await eventRef.get();
+      if (evSnap.exists) {
+        final evData = evSnap.data() as Map<String, dynamic>;
+        if (evData['type'] == 'vibe_check' &&
+            evData['isTieBreakerNeeded'] == true) {
+          batch.update(eventRef, {'isTieBreakerNeeded': false});
+        }
       }
-    }
 
-    await batch.commit();
+      await batch.commit();
+    } catch (e) {
+      debugPrint('Failed to cast vote: $e');
+      AppToast.error('Could not record vote. Please try again.');
+    }
   }
 
   Future<void> _lockInTieBreaker(Map<String, dynamic> option) async {
-    if (isLocked) return;
+    if (widget.isLocked) return;
 
-    final batch = FirebaseFirestore.instance.batch();
-    final eventRef = FirebaseFirestore.instance
-        .collection('events')
-        .doc(eventId);
+    try {
+      final batch = ChunkedBatchWriter();
+      final eventRef = FirebaseFirestore.instance
+          .collection('events')
+          .doc(widget.eventId);
 
-    batch.update(eventRef, {
-      'type': 'event',
-      'lockedOptionId': option['id'],
-      'title': option['title'],
-      'location': option['location'],
-      'isTieBreakerNeeded': false,
-    });
+      await batch.update(eventRef, {
+        'type': 'event',
+        'lockedOptionId': option['id'],
+        'title': option['title'],
+        'location': option['location'],
+        'isTieBreakerNeeded': false,
+      });
 
-    final invitesSnap = await eventRef.collection('invitations').get();
-    for (var doc in invitesSnap.docs) {
-      final data = doc.data();
-      if (data['status'] == 'declined') continue;
+      final invitesSnap = await eventRef.collection('invitations').get();
+      for (var doc in invitesSnap.docs) {
+        final data = doc.data();
+        if (data['status'] == 'declined') continue;
 
-      final votes = List<String>.from(data['votes'] ?? []);
-      String newStatus = votes.contains(option['id']) ? 'going' : 'pending';
-      if (data['role'] == 'host' || data['role'] == 'co-host') {
-        newStatus = 'going';
+        final votes = List<String>.from(data['votes'] ?? []);
+        String newStatus = votes.contains(option['id']) ? 'going' : 'pending';
+        if (data['role'] == 'host' || data['role'] == 'co-host') {
+          newStatus = 'going';
+        }
+
+        await batch.update(doc.reference, {'status': newStatus});
       }
 
-      batch.update(doc.reference, {'status': newStatus});
+      await batch.commit();
+    } catch (e) {
+      debugPrint('Failed to lock in tie-breaker: $e');
+      AppToast.error('Could not lock in the winning option.');
     }
-
-    await batch.commit();
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = Theme.of(context).colorScheme.primary;
+    final eventData = widget.eventData;
+    final myInviteData = widget.myInviteData;
+    final isHost = widget.isHost;
     final options = List<dynamic>.from(eventData['pollOptions'] ?? []);
 
     final now = DateTime.now();
@@ -104,11 +150,7 @@ class VibeCheckPollUI extends StatelessWidget {
     final bool isPastDeadline = now.isAfter(deadlineTime);
 
     return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('events')
-          .doc(eventId)
-          .collection('invitations')
-          .snapshots(),
+      stream: _invitationsStream,
       builder: (context, snapshot) {
         Map<String, int> voteCounts = {};
         int totalEligibleVoters = 0;

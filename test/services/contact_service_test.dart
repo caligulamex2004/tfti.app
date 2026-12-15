@@ -28,7 +28,7 @@ void main() {
     );
 
     test(
-      'normalizePhone preserves international phone numbers greater than 10 digits',
+      'normalizePhone preserves international phone numbers including 10-digit E.164',
       () {
         expect(
           ContactHelper.normalizePhone('+44 7911 123456'),
@@ -41,6 +41,19 @@ void main() {
         expect(
           ContactHelper.normalizePhone('+52 1 55 1234 5678'),
           '+5215512345678',
+        );
+        // 10-digit international E.164 numbers must NOT be rewritten to +1...
+        expect(
+          ContactHelper.normalizePhone('+65 1234 5678'),
+          '+6512345678',
+        );
+        expect(
+          ContactHelper.normalizePhone('+47 1234 5678'),
+          '+4712345678',
+        );
+        expect(
+          ContactHelper.normalizePhone('+45 12 34 56 78'),
+          '+4512345678',
         );
       },
     );

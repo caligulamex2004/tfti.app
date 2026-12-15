@@ -4,9 +4,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../../services/contact_resolver.dart';
 import '../../services/contact_service.dart';
+import '../../services/user_cache_repository.dart';
 import '../shared/app_avatar.dart';
 
-class TeamAvatarStack extends StatelessWidget {
+class TeamAvatarStack extends StatefulWidget {
   final String myUid;
   final String circleId;
 
@@ -16,30 +17,88 @@ class TeamAvatarStack extends StatelessWidget {
     required this.circleId,
   });
 
+  @override
+  State<TeamAvatarStack> createState() => _TeamAvatarStackState();
+}
+
+class _TeamAvatarStackState extends State<TeamAvatarStack> {
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _friendsStream;
+  Future<List<Map<String, dynamic>>>? _membersFuture;
+  String? _lastDocsKey;
+  List<Map<String, dynamic>>? _lastResolvedMembers;
+
+  @override
+  void initState() {
+    super.initState();
+    _initStream();
+  }
+
+  @override
+  void didUpdateWidget(covariant TeamAvatarStack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.myUid != widget.myUid ||
+        oldWidget.circleId != widget.circleId) {
+      _lastDocsKey = null;
+      _membersFuture = null;
+      _lastResolvedMembers = null;
+      _initStream();
+    }
+  }
+
+  void _initStream() {
+    if (Firebase.apps.isEmpty) {
+      _friendsStream = null;
+      return;
+    }
+    _friendsStream = FirebaseFirestore.instance
+        .collection('users')
+        .doc(widget.myUid)
+        .collection('friends')
+        .where('circles', arrayContains: widget.circleId)
+        .limit(10)
+        .snapshots();
+  }
+
   Future<List<Map<String, dynamic>>> _getValidFacepileMembers(
-    List<QueryDocumentSnapshot> docs,
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
   ) async {
-    List<Map<String, dynamic>> validProfiles = [];
-    for (var doc in docs) {
-      final userSnap = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(doc.id)
-          .get();
-      if (userSnap.exists) {
-        final data = userSnap.data() as Map<String, dynamic>;
-        final friendData = doc.data() as Map<String, dynamic>? ?? {};
-        data['uid'] = doc.id;
-        data['phoneNumber'] = ContactHelper.pickPhone([
-          friendData['phoneNumber'],
-          data['phoneNumber'],
-        ]);
+    final ids = docs.map((d) => d.id).toList(growable: false);
+    final profilesMap = await UserCacheRepository.instance.getUsers(ids);
+
+    final List<Map<String, dynamic>> validProfiles = [];
+    for (final doc in docs) {
+      final profile = profilesMap[doc.id];
+      if (profile != null) {
+        final friendData = doc.data();
+        final data = <String, dynamic>{
+          'uid': doc.id,
+          'displayName': profile.displayName,
+          'avatarUrl': profile.avatarUrl,
+          'avatarColor': profile.avatarColor ?? Colors.blue.toARGB32(),
+          'phoneNumber': ContactHelper.pickPhone([
+            friendData['phoneNumber'],
+            profile.phoneNumber,
+          ]),
+        };
         validProfiles.add(data);
       }
       if (validProfiles.length >= 4) {
         break;
       }
     }
+    _lastResolvedMembers = validProfiles;
     return validProfiles;
+  }
+
+  Future<List<Map<String, dynamic>>> _getOrCreateMembersFuture(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+  ) {
+    final key = docs.map((d) => d.id).join(',');
+    if (_membersFuture == null || _lastDocsKey != key) {
+      _lastDocsKey = key;
+      _membersFuture = _getValidFacepileMembers(docs);
+    }
+    return _membersFuture!;
   }
 
   Widget _buildEmptyIcon(Color primaryColor) {
@@ -59,34 +118,29 @@ class TeamAvatarStack extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = Theme.of(context).colorScheme.primary;
 
-    if (Firebase.apps.isEmpty) {
+    if (Firebase.apps.isEmpty || _friendsStream == null) {
       return _buildEmptyIcon(primaryColor);
     }
 
     return ListenableBuilder(
       listenable: ContactResolver.instance,
       builder: (context, _) {
-        return StreamBuilder<QuerySnapshot>(
-          stream: FirebaseFirestore.instance
-              .collection('users')
-              .doc(myUid)
-              .collection('friends')
-              .where('circles', arrayContains: circleId)
-              .limit(10)
-              .snapshots(),
+        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: _friendsStream,
           builder: (context, snapshot) {
             if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
               return _buildEmptyIcon(primaryColor);
             }
 
             return FutureBuilder<List<Map<String, dynamic>>>(
-              future: _getValidFacepileMembers(snapshot.data!.docs),
+              initialData: _lastResolvedMembers,
+              future: _getOrCreateMembersFuture(snapshot.data!.docs),
               builder: (context, validSnap) {
-                if (!validSnap.hasData || validSnap.data!.isEmpty) {
+                final validDocs = validSnap.data;
+                if (validDocs == null || validDocs.isEmpty) {
                   return _buildEmptyIcon(primaryColor);
                 }
 
-                final validDocs = validSnap.data!;
                 final int count = validDocs.length;
                 final displayDocs = validDocs.take(3).toList();
                 final bool hasMore = count > 3;
@@ -109,11 +163,11 @@ class TeamAvatarStack extends StatelessWidget {
                               fallbackName: displayName,
                             ) ??
                             displayName;
-                        String? avatarUrl = uData['avatarUrl'];
-                        int avatarColor =
+                        final String? avatarUrl = uData['avatarUrl'];
+                        final int avatarColor =
                             uData['avatarColor'] ?? Colors.blue.toARGB32();
 
-                        Widget avatar = Container(
+                        final Widget avatar = Container(
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             border: Border.all(

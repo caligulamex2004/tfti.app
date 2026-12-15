@@ -1,5 +1,5 @@
-import 'dart:io';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:add_2_calendar/add_2_calendar.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -54,11 +54,15 @@ class _HangoutDetailsPageState extends State<HangoutDetailsPage> {
 
   late Stream<DocumentSnapshot> _eventStream;
   late Stream<QuerySnapshot> _rolesStream;
-  late Stream<DocumentSnapshot> _myInviteStream;
+  Stream<DocumentSnapshot>? _myInviteStream;
   late Stream<QuerySnapshot> _crewStream;
 
   Future<List<Map<String, dynamic>>>? _cachedCrewFuture;
   int _lastCrewHash = 0;
+
+  Future<DocumentSnapshot>? _cachedHostFuture;
+  String? _cachedHostId;
+  bool _didNotifyDeleted = false;
 
   Map<String, dynamic>? _latestEventData;
   String _latestMyStatus = 'pending';
@@ -70,7 +74,11 @@ class _HangoutDetailsPageState extends State<HangoutDetailsPage> {
     super.initState();
     BadgeService.instance.clearBadge();
     _latestEventData = widget.eventData;
+    _initStreams();
+    _markDetailsAsViewed();
+  }
 
+  void _initStreams() {
     final user = FirebaseAuth.instance.currentUser;
     _eventStream = FirebaseFirestore.instance
         .collection('events')
@@ -88,16 +96,41 @@ class _HangoutDetailsPageState extends State<HangoutDetailsPage> {
         .collection('invitations')
         .snapshots();
 
-    if (user != null) {
-      _myInviteStream = FirebaseFirestore.instance
-          .collection('events')
-          .doc(widget.eventId)
-          .collection('invitations')
-          .doc(user.uid)
-          .snapshots();
-    }
+    _myInviteStream = user == null
+        ? null
+        : FirebaseFirestore.instance
+              .collection('events')
+              .doc(widget.eventId)
+              .collection('invitations')
+              .doc(user.uid)
+              .snapshots();
+  }
 
-    _markDetailsAsViewed();
+  @override
+  void didUpdateWidget(covariant HangoutDetailsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.eventId != widget.eventId) {
+      _didNotifyDeleted = false;
+      _cachedCrewFuture = null;
+      _lastCrewHash = 0;
+      _cachedHostFuture = null;
+      _cachedHostId = null;
+      _latestEventData = widget.eventData;
+      _initStreams();
+      _markDetailsAsViewed();
+    }
+  }
+
+  Future<DocumentSnapshot>? _getHostFuture(String? hostId) {
+    if (hostId == null || hostId.isEmpty) return null;
+    if (_cachedHostId != hostId || _cachedHostFuture == null) {
+      _cachedHostId = hostId;
+      _cachedHostFuture = FirebaseFirestore.instance
+          .collection('users')
+          .doc(hostId)
+          .get();
+    }
+    return _cachedHostFuture;
   }
 
   @override
@@ -125,12 +158,21 @@ class _HangoutDetailsPageState extends State<HangoutDetailsPage> {
 
   Future<void> _openMap(String locationName) async {
     final query = Uri.encodeComponent(locationName);
-    Uri url = Platform.isAndroid
-        ? Uri.parse("https://www.google.com/maps/search/?api=1&query=$query")
-        : Uri.parse("https://maps.apple.com/?q=$query");
+    final bool useAppleMaps =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+    final Uri url = useAppleMaps
+        ? Uri.parse("https://maps.apple.com/?q=$query")
+        : Uri.parse("https://www.google.com/maps/search/?api=1&query=$query");
 
-    if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
-      await launchUrl(url, mode: LaunchMode.platformDefault);
+    try {
+      if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
+        final launched = await launchUrl(url, mode: LaunchMode.platformDefault);
+        if (!launched) {
+          AppToast.error('Could not open maps.');
+        }
+      }
+    } catch (_) {
+      AppToast.error('Could not open maps.');
     }
   }
 
@@ -361,7 +403,7 @@ class _HangoutDetailsPageState extends State<HangoutDetailsPage> {
   }
 
   void _pushToCalendar() {
-    final data = widget.eventData;
+    final data = _latestEventData ?? widget.eventData;
     final Timestamp? ts = data['time'];
     if (ts == null) {
       return;
@@ -412,7 +454,14 @@ class _HangoutDetailsPageState extends State<HangoutDetailsPage> {
         if (eventSnapshot.hasData &&
             (!eventSnapshot.data!.exists ||
                 eventSnapshot.data!.data() == null)) {
-          widget.onDeleted?.call();
+          if (!_didNotifyDeleted && widget.onDeleted != null) {
+            _didNotifyDeleted = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                widget.onDeleted?.call();
+              }
+            });
+          }
           if (isLandscape) {
             return Scaffold(
               backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -446,7 +495,13 @@ class _HangoutDetailsPageState extends State<HangoutDetailsPage> {
         _latestEventData = data;
 
         return StreamBuilder<DocumentSnapshot>(
-          stream: _myInviteStream,
+          stream: _myInviteStream ??
+              FirebaseFirestore.instance
+                  .collection('events')
+                  .doc(widget.eventId)
+                  .collection('invitations')
+                  .doc(currentUser.uid)
+                  .snapshots(),
           builder: (context, inviteSnap) {
             Map<String, dynamic> myInviteData = {};
             String myStatus = 'pending';
@@ -817,10 +872,9 @@ class _HangoutDetailsPageState extends State<HangoutDetailsPage> {
                                   ],
                                 ),
                                 bottomContent: FutureBuilder<DocumentSnapshot>(
-                                  future: FirebaseFirestore.instance
-                                      .collection('users')
-                                      .doc(data['hostId'])
-                                      .get(),
+                                  future: _getHostFuture(
+                                    data['hostId']?.toString(),
+                                  ),
                                   builder: (context, hostSnap) {
                                     if (!hostSnap.hasData ||
                                         !hostSnap.data!.exists) {
