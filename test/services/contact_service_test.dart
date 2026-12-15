@@ -94,6 +94,15 @@ void main() {
   });
 
   group('ContactResolver Tests', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      ContactResolver.instance.clearForTest();
+    });
+
+    tearDown(() {
+      ContactResolver.instance.clearForTest();
+    });
+
     test('resolveName returns null for empty or null inputs', () {
       expect(ContactResolver.instance.resolveName(null), isNull);
       expect(ContactResolver.instance.resolveName(''), isNull);

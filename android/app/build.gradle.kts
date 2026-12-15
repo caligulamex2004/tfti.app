@@ -44,8 +44,6 @@ android {
         
         // --- CRITICAL FOR FIREBASE ---
         multiDexEnabled = true
-
-        manifestPlaceholders["MAPS_API_KEY"] = localProperties.getProperty("MAPS_API_KEY") ?: ""
     }
 
     signingConfigs {
@@ -74,8 +72,10 @@ android {
             )
         }
         getByName("debug") {
-            // Force the local debug build to use your official key.properties signature
-            signingConfig = signingConfigs.getByName("release")
+            // Use official key.properties signature when present locally; fall back to default debug signing on CI/clean setups
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 }

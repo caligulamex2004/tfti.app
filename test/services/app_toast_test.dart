@@ -8,9 +8,10 @@ import 'package:tftiapp/services/badge_service.dart';
 import 'package:tftiapp/services/notification_service.dart';
 
 void main() {
-  setUp(() {
-    const badgeChannel = MethodChannel('app_badge_plus');
-    const notifChannel = MethodChannel('com.bearmoose.tftiapp/notifications');
+  const badgeChannel = MethodChannel('app_badge_plus');
+  const notifChannel = MethodChannel('com.bearmoose.tftiapp/notifications');
+
+  setUp(() async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(badgeChannel, (call) async {
       if (call.method == 'isSupported') return false;
@@ -18,6 +19,15 @@ void main() {
     });
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(notifChannel, (call) async => null);
+    await BadgeService.instance.setBadge(0);
+  });
+
+  tearDown(() async {
+    await BadgeService.instance.setBadge(0);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(badgeChannel, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(notifChannel, null);
   });
 
   Widget wrapWithToast(

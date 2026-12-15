@@ -7,7 +7,7 @@
     "background_color": "#1D73CB",
     "theme_color": "#1D73CB",
     "description": "The low-friction social coordination and friend circle platform.",
-    "orientation": "portrait-primary",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

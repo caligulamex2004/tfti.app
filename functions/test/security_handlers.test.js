@@ -345,3 +345,39 @@ test("validatePlacesQuery clamps length and isValidLatLng checks bounds", () => 
     assert.equal(isValidLatLng(0, -181), false);
     assert.equal(isValidLatLng(NaN, 0), false);
 });
+
+test("createChunkedBatch auto-commits across batch boundaries without exceeding maxOps", async () => {
+    const {createChunkedBatch} = require("../security_handlers");
+    let commitCount = 0;
+    const opsPerCommit = [];
+
+    const mockDb = {
+        batch() {
+            const ops = [];
+            return {
+                set(ref, data) {
+                    ops.push({type: "set", ref, data});
+                },
+                update(ref, data) {
+                    ops.push({type: "update", ref, data});
+                },
+                delete(ref) {
+                    ops.push({type: "delete", ref});
+                },
+                async commit() {
+                    commitCount++;
+                    opsPerCommit.push(ops.length);
+                },
+            };
+        },
+    };
+
+    const chunked = createChunkedBatch(mockDb, 4);
+    for (let i = 0; i < 10; i++) {
+        await chunked.delete({id: `doc-${i}`});
+    }
+    await chunked.commit();
+
+    assert.equal(commitCount, 3);
+    assert.deepEqual(opsPerCommit, [4, 4, 2]);
+});

@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:app_badge_plus/app_badge_plus.dart';
 import 'badge_service_stub.dart'
-    if (dart.library.html) 'badge_service_web.dart';
+    if (dart.library.js_interop) 'badge_service_web.dart';
 
 /// Unified badging service for Web (W3C App Badge API & browser tab title)
 /// and Native Mobile (iOS APNs / Android launcher badges & system tray).
