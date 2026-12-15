@@ -2,7 +2,7 @@ name: tftiapp
 description: "The low-friction social coordination and friend circle platform."
 publish_to: 'none' 
 
-version: 1.0.0+33
+version: 1.0.0+34
 
 environment:
   sdk: ^3.10.4
