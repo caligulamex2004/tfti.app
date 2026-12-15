@@ -88,45 +88,78 @@ class AuthService {
       if (cleanUsername.startsWith('@')) {
         cleanUsername = cleanUsername.substring(1);
       }
-
-      try {
-        await FirebaseFirestore.instance.runTransaction((transaction) async {
-          final usernameRef = FirebaseFirestore.instance
-              .collection('usernames')
-              .doc(cleanUsername);
-          final nameDoc = await transaction.get(usernameRef);
-
-          // Failsafe: If the username was snatched between the pre-flight check and SMS entry
-          if (nameDoc.exists) {
-            cleanUsername =
-                "${cleanUsername}_${DateTime.now().millisecondsSinceEpoch.toString().substring(9)}";
-            final fallbackRef = FirebaseFirestore.instance
-                .collection('usernames')
-                .doc(cleanUsername);
-            transaction.set(fallbackRef, {'uid': user.uid});
-          } else {
-            transaction.set(usernameRef, {'uid': user.uid});
-          }
-
-          transaction.set(userDoc, {
-            'uid': user.uid,
-            'phoneNumber': user.phoneNumber,
-            'displayName': finalName,
-            'username': cleanUsername,
-            'avatarColor': Colors.blue.toARGB32(),
-            'showPhoneNumber': true,
-            'isPhonePublic': true,
-            'isSearchableByPhone': true,
-            'createdAt': FieldValue.serverTimestamp(),
-            'agreedToToS': agreedToToS,
-            'agreedToPrivacy': agreedToPrivacy,
-          }, SetOptions(merge: true));
-        });
-
-        await user.updateDisplayName(finalName);
-      } catch (e) {
-        debugPrint("Error creating user and claiming username: $e");
+      if (cleanUsername.isEmpty) {
+        final fallbackBase =
+            user.uid.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+        cleanUsername =
+            'user_${fallbackBase.length >= 6 ? fallbackBase.substring(0, 6) : fallbackBase}';
       }
+      if (cleanUsername.length > 20) {
+        cleanUsername = cleanUsername.substring(0, 20);
+      }
+
+      await FirebaseFirestore.instance.runTransaction((transaction) async {
+        final usernameRef = FirebaseFirestore.instance
+            .collection('usernames')
+            .doc(cleanUsername);
+        final nameDoc = await transaction.get(usernameRef);
+
+        String claimedUsername = cleanUsername;
+        if (nameDoc.exists) {
+          // Failsafe: If username was snatched between pre-flight check and SMS entry,
+          // keep total length <= 20 chars to satisfy firestore.rules regex.
+          final suffix =
+              DateTime.now().millisecondsSinceEpoch.toString().substring(9);
+          final baseMax = 20 - (suffix.length + 1);
+          final truncatedBase = cleanUsername.length > baseMax
+              ? cleanUsername.substring(0, baseMax)
+              : cleanUsername;
+          claimedUsername = '${truncatedBase}_$suffix';
+
+          final fallbackRef = FirebaseFirestore.instance
+              .collection('usernames')
+              .doc(claimedUsername);
+          final fallbackDoc = await transaction.get(fallbackRef);
+          if (fallbackDoc.exists) {
+            final uidSuffix = user.uid
+                .toLowerCase()
+                .replaceAll(RegExp(r'[^a-z0-9]'), '')
+                .padRight(4, '0')
+                .substring(0, 4);
+            final altBaseMax = 20 - (uidSuffix.length + 1);
+            final altBase = cleanUsername.length > altBaseMax
+                ? cleanUsername.substring(0, altBaseMax)
+                : cleanUsername;
+            claimedUsername = '${altBase}_$uidSuffix';
+            transaction.set(
+              FirebaseFirestore.instance
+                  .collection('usernames')
+                  .doc(claimedUsername),
+              {'uid': user.uid},
+            );
+          } else {
+            transaction.set(fallbackRef, {'uid': user.uid});
+          }
+        } else {
+          transaction.set(usernameRef, {'uid': user.uid});
+        }
+
+        transaction.set(userDoc, {
+          'uid': user.uid,
+          'phoneNumber': user.phoneNumber,
+          'displayName': finalName,
+          'username': claimedUsername,
+          'avatarColor': Colors.blue.toARGB32(),
+          'showPhoneNumber': true,
+          'isPhonePublic': true,
+          'isSearchableByPhone': true,
+          'createdAt': FieldValue.serverTimestamp(),
+          'agreedToToS': agreedToToS,
+          'agreedToPrivacy': agreedToPrivacy,
+        }, SetOptions(merge: true));
+      });
+
+      await user.updateDisplayName(finalName);
     } else {
       // EXISTING USER LOGGING IN: Just ensure phone number is patched
       if (!data.containsKey('phoneNumber')) {

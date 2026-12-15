@@ -66,14 +66,27 @@ class ContactHelper {
 
   /// Helper to normalize phone numbers for database comparison
   static String? normalizePhone(String raw) {
-    if (raw.isEmpty) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
 
+    final bool hasLeadingPlus = trimmed.startsWith('+');
     // Strip everything except digits
-    final String digits = raw.replaceAll(RegExp(r'[^\d]'), '');
+    final String digits = trimmed.replaceAll(RegExp(r'[^\d]'), '');
+    if (digits.isEmpty) return null;
+
+    // Preserve explicit international E.164 numbers (including 10-digit
+    // international numbers like +65 1234 5678 or +47 1234 5678) without
+    // prepending +1.
+    if (hasLeadingPlus) {
+      if (digits.length >= 7 && digits.length <= 15) {
+        return '+$digits';
+      }
+      return null;
+    }
 
     if (digits.length == 10) return '+1$digits';
     if (digits.length == 11 && digits.startsWith('1')) return '+$digits';
-    if (digits.length > 10) return '+$digits';
+    if (digits.length > 10 && digits.length <= 15) return '+$digits';
 
     return null;
   }

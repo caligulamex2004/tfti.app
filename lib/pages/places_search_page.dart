@@ -92,6 +92,7 @@ class _PlacesSearchPageState extends State<PlacesSearchPage> {
   Timer? _debounce;
   bool _isLoading = false;
   String? _error;
+  int _requestSeq = 0;
 
   static const String _apiKey = String.fromEnvironment('PLACES_API_KEY');
 
@@ -248,6 +249,7 @@ class _PlacesSearchPageState extends State<PlacesSearchPage> {
     final trimmed = input.trim();
     if (trimmed.isEmpty) return;
 
+    final int reqSeq = ++_requestSeq;
     setState(() {
       _isLoading = true;
       _error = null;
@@ -261,6 +263,7 @@ class _PlacesSearchPageState extends State<PlacesSearchPage> {
           onTimeout: () {},
         );
       }
+      if (!mounted || reqSeq != _requestSeq) return;
 
       final result = await _callFunctionWithRetry('placesAutocomplete', {
         'input': trimmed,
@@ -269,7 +272,7 @@ class _PlacesSearchPageState extends State<PlacesSearchPage> {
         if (_fallbackLocation != null) 'fallbackLocation': _fallbackLocation,
       });
 
-      if (!mounted) return;
+      if (!mounted || reqSeq != _requestSeq) return;
 
       final data = Map<String, dynamic>.from(result.data as Map);
       final String status = data['status']?.toString() ?? 'OK';
@@ -321,13 +324,13 @@ class _PlacesSearchPageState extends State<PlacesSearchPage> {
         });
       }
     } on FirebaseFunctionsException catch (fe) {
-      if (!mounted) return;
+      if (!mounted || reqSeq != _requestSeq) return;
       setState(() {
         _error = _friendlyErrorMessage(fe);
         _isLoading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || reqSeq != _requestSeq) return;
       setState(() {
         _error = 'Network error. Please try again.';
         _isLoading = false;
@@ -343,6 +346,7 @@ class _PlacesSearchPageState extends State<PlacesSearchPage> {
     if (trimmed.isEmpty) return;
 
     _debounce?.cancel();
+    final int reqSeq = ++_requestSeq;
     _lastTextSearchQuery = trimmed;
     setState(() {
       _isLoading = true;
@@ -357,6 +361,7 @@ class _PlacesSearchPageState extends State<PlacesSearchPage> {
           onTimeout: () {},
         );
       }
+      if (!mounted || reqSeq != _requestSeq) return;
 
       final result = await _callFunctionWithRetry('placesTextSearch', {
         'query': trimmed,
@@ -364,7 +369,7 @@ class _PlacesSearchPageState extends State<PlacesSearchPage> {
         if (_fallbackLocation != null) 'fallbackLocation': _fallbackLocation,
       });
 
-      if (!mounted) return;
+      if (!mounted || reqSeq != _requestSeq) return;
 
       final data = Map<String, dynamic>.from(result.data as Map);
       final String status = data['status']?.toString() ?? 'OK';
@@ -397,13 +402,13 @@ class _PlacesSearchPageState extends State<PlacesSearchPage> {
         });
       }
     } on FirebaseFunctionsException catch (fe) {
-      if (!mounted) return;
+      if (!mounted || reqSeq != _requestSeq) return;
       setState(() {
         _error = _friendlyErrorMessage(fe);
         _isLoading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || reqSeq != _requestSeq) return;
       setState(() {
         _error = 'Network error. Please try again.';
         _isLoading = false;

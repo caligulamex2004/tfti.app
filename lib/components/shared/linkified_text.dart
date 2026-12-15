@@ -43,8 +43,7 @@ class _LinkifiedTextState extends State<LinkifiedText> {
   @override
   void didUpdateWidget(covariant LinkifiedText oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.text != widget.text ||
-        oldWidget.onLinkTap != widget.onLinkTap) {
+    if (oldWidget.text != widget.text) {
       _rebuildSegmentsAndRecognizers();
     }
   }
@@ -78,7 +77,11 @@ class _LinkifiedTextState extends State<LinkifiedText> {
   Future<void> _handleLinkTap(Uri uri) async {
     HapticFeedback.lightImpact();
     if (widget.onLinkTap != null) {
-      await widget.onLinkTap!(uri);
+      try {
+        await widget.onLinkTap!(uri);
+      } catch (e) {
+        debugPrint('LinkifiedText onLinkTap error: $e');
+      }
       return;
     }
     await LinkUtils.launchExternalUrl(uri);

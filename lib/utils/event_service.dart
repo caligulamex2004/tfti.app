@@ -9,6 +9,8 @@ import 'package:tftiapp/components/dialogs/season_dialogs.dart';
 import 'package:tftiapp/models/hangout_submission_request.dart';
 import 'package:tftiapp/models/vibe_check_submission_request.dart';
 import 'package:tftiapp/services/app_toast.dart';
+import 'package:tftiapp/services/user_cache_repository.dart';
+import 'package:tftiapp/utils/batch_writer.dart';
 
 class EventService {
   /// Notifies listeners whenever an event has been deleted permanently.
@@ -35,7 +37,7 @@ class EventService {
 
     try {
       final newDateTime = request.combinedDateTime;
-      final batch = FirebaseFirestore.instance.batch();
+      final batch = ChunkedBatchWriter();
 
       if (request.isEditing) {
         // --- EDIT MODE ---
@@ -193,9 +195,15 @@ class EventService {
         Set<String> toRemove = {};
 
         final String? hostId = request.eventData?['hostId'];
+        final String? oldCoHostId = request.eventData?['coHostId'] as String?;
         final String? coHostId = request.isMainHost
-            ? (request.coHostId ?? request.eventData?['coHostId'])
-            : request.eventData?['coHostId'];
+            ? request.coHostId
+            : oldCoHostId;
+
+        if (request.isMainHost && coHostId != null && coHostId.isNotEmpty) {
+          newIntendedIds.add(coHostId);
+          toAdd = newIntendedIds.difference(currentlyInvitedIds);
+        }
 
         for (var doc in currentInvitesSnap.docs) {
           final uid = doc.id;
@@ -205,7 +213,7 @@ class EventService {
           final inviteData = doc.data();
           final invitedBy = inviteData['invitedBy'];
           if (request.isMainHost) {
-            // Preserve guests invited by co-host
+            // Preserve guests invited by the active co-host
             if (coHostId != null && invitedBy == coHostId) continue;
           } else {
             // Co-host only removes guests they personally invited
@@ -224,7 +232,7 @@ class EventService {
         if (toAdd.isNotEmpty) {
           for (String uid in toAdd) {
             if (!currentlyInvitedIds.contains(uid)) {
-              batch.set(eventRef.collection('invitations').doc(uid), {
+              await batch.set(eventRef.collection('invitations').doc(uid), {
                 'uid': uid,
                 'role': uid == coHostId ? 'co-host' : 'guest',
                 'status': 'pending',
@@ -236,16 +244,44 @@ class EventService {
           }
         }
 
+        // Sync role field if co-host changed for an already-invited guest
+        if (request.isMainHost && oldCoHostId != coHostId) {
+          if (oldCoHostId != null &&
+              oldCoHostId.isNotEmpty &&
+              currentlyInvitedIds.contains(oldCoHostId) &&
+              !toRemove.contains(oldCoHostId) &&
+              oldCoHostId != hostId) {
+            await batch.update(
+              eventRef.collection('invitations').doc(oldCoHostId),
+              {'role': 'guest'},
+            );
+          }
+          if (coHostId != null &&
+              coHostId.isNotEmpty &&
+              currentlyInvitedIds.contains(coHostId) &&
+              coHostId != hostId) {
+            await batch.update(
+              eventRef.collection('invitations').doc(coHostId),
+              {'role': 'co-host'},
+            );
+          }
+        }
+
         if (toRemove.isNotEmpty) {
           for (String uid in toRemove) {
-            batch.delete(eventRef.collection('invitations').doc(uid));
+            await batch.delete(eventRef.collection('invitations').doc(uid));
           }
         }
 
         if (toAdd.isNotEmpty || toRemove.isNotEmpty) {
-          final Set<String> updatedVisibleTo = Set<String>.from(
-            request.eventData?['visibleTo'] ?? [],
-          );
+          List<dynamic> baseVisibleTo = request.eventData?['visibleTo'] ?? [];
+          try {
+            final freshSnap = await eventRef.get();
+            if (freshSnap.exists && freshSnap.data()?['visibleTo'] is List) {
+              baseVisibleTo = freshSnap.data()!['visibleTo'] as List<dynamic>;
+            }
+          } catch (_) {}
+          final Set<String> updatedVisibleTo = Set<String>.from(baseVisibleTo);
           updatedVisibleTo.removeAll(toRemove);
           updatedVisibleTo.addAll(toAdd);
           if (hostId != null && hostId.isNotEmpty) {
@@ -258,8 +294,8 @@ class EventService {
           updateData['visibleTo'] = updatedVisibleTo.toList();
         }
 
-        batch.update(eventRef, updateData);
-        batch.set(
+        await batch.update(eventRef, updateData);
+        await batch.set(
           eventRef.collection('invitations').doc(user.uid),
           {'lastViewedAt': FieldValue.serverTimestamp()},
           SetOptions(merge: true),
@@ -309,12 +345,14 @@ class EventService {
         final Set<String> allInvitedFriendIds = {
           ...teamMemberIds,
           ...effectiveLastMinuteIds,
+          if (request.coHostId != null && request.coHostId!.isNotEmpty)
+            request.coHostId!,
         };
         visibleToIds.addAll(allInvitedFriendIds);
 
         final eventRef =
             FirebaseFirestore.instance.collection('events').doc();
-        batch.set(eventRef, {
+        await batch.set(eventRef, {
           'type': 'vibe_check',
           'pollOptions': request.pollOptions,
           'lockedOptionId': null,
@@ -337,7 +375,7 @@ class EventService {
         });
 
         for (var friendId in allInvitedFriendIds) {
-          batch.set(eventRef.collection('invitations').doc(friendId), {
+          await batch.set(eventRef.collection('invitations').doc(friendId), {
             'uid': friendId,
             'role': friendId == request.coHostId ? 'co-host' : 'guest',
             'status': 'pending',
@@ -347,7 +385,7 @@ class EventService {
           });
         }
 
-        batch.set(eventRef.collection('invitations').doc(user.uid), {
+        await batch.set(eventRef.collection('invitations').doc(user.uid), {
           'uid': user.uid,
           'role': 'host',
           'status': 'going',
@@ -357,6 +395,9 @@ class EventService {
       }
 
       await batch.commit();
+      if (request.isEditing && request.eventId != null) {
+        UserCacheRepository.instance.invalidateEvent(request.eventId!);
+      }
       onSuccess?.call();
     } catch (e) {
       onError?.call(e.toString());
@@ -379,11 +420,11 @@ class EventService {
     onLoadingChanged?.call(true);
 
     try {
-      final batch = FirebaseFirestore.instance.batch();
+      final batch = ChunkedBatchWriter();
       final eventRef =
           FirebaseFirestore.instance.collection('events').doc(eventId);
 
-      batch.update(eventRef, {
+      await batch.update(eventRef, {
         'type': 'event',
         'lockedOptionId': option['id'],
         'title': option['title'],
@@ -404,10 +445,11 @@ class EventService {
         if (data['role'] == 'host' || data['role'] == 'co-host') {
           newStatus = 'going';
         }
-        batch.update(doc.reference, {'status': newStatus});
+        await batch.update(doc.reference, {'status': newStatus});
       }
 
       await batch.commit();
+      UserCacheRepository.instance.invalidateEvent(eventId);
       onSuccess?.call();
     } catch (e) {
       onError?.call(e.toString());
@@ -447,7 +489,7 @@ class EventService {
         final eventRef = FirebaseFirestore.instance
             .collection('events')
             .doc(request.eventId);
-        final batch = FirebaseFirestore.instance.batch();
+        final batch = ChunkedBatchWriter();
 
         final Map<String, dynamic> updateData = {
           'lastUpdatedAt': FieldValue.serverTimestamp(),
@@ -599,17 +641,18 @@ class EventService {
 
           updateData['lastMinuteInvites'] = effectiveLastMinuteIds;
 
+          final String? hostId = request.eventData?['hostId'];
+          final String? oldCoHostId = request.eventData?['coHostId'] as String?;
+          final String? coHostId = request.coHostId;
+
           Set<String> newIntendedIds = {
             ...teamMemberIds,
             ...effectiveLastMinuteIds,
+            if (coHostId != null && coHostId.isNotEmpty) coHostId,
           };
 
           Set<String> toAdd = newIntendedIds.difference(currentlyInvitedIds);
           Set<String> toRemove = {};
-
-          final String? hostId = request.eventData?['hostId'];
-          final String? coHostId =
-              request.coHostId ?? request.eventData?['coHostId'];
 
           for (var doc in currentInvitesSnap.docs) {
             final uid = doc.id;
@@ -618,7 +661,7 @@ class EventService {
 
             final inviteData = doc.data();
             final invitedBy = inviteData['invitedBy'];
-            // Preserve guests invited by co-host
+            // Preserve guests invited by the active co-host
             if (coHostId != null && invitedBy == coHostId) continue;
 
             if (!newIntendedIds.contains(uid)) {
@@ -629,7 +672,7 @@ class EventService {
           if (toAdd.isNotEmpty) {
             for (String uid in toAdd) {
               if (!currentlyInvitedIds.contains(uid)) {
-                batch.set(eventRef.collection('invitations').doc(uid), {
+                await batch.set(eventRef.collection('invitations').doc(uid), {
                   'uid': uid,
                   'role': uid == coHostId ? 'co-host' : 'guest',
                   'status': 'pending',
@@ -639,15 +682,39 @@ class EventService {
               }
             }
           }
+
+          // Sync role field if co-host changed for an already-invited guest
+          if (oldCoHostId != coHostId) {
+            if (oldCoHostId != null &&
+                oldCoHostId.isNotEmpty &&
+                currentlyInvitedIds.contains(oldCoHostId) &&
+                !toRemove.contains(oldCoHostId) &&
+                oldCoHostId != hostId) {
+              await batch.update(
+                eventRef.collection('invitations').doc(oldCoHostId),
+                {'role': 'guest'},
+              );
+            }
+            if (coHostId != null &&
+                coHostId.isNotEmpty &&
+                currentlyInvitedIds.contains(coHostId) &&
+                coHostId != hostId) {
+              await batch.update(
+                eventRef.collection('invitations').doc(coHostId),
+                {'role': 'co-host'},
+              );
+            }
+          }
+
           if (toRemove.isNotEmpty) {
             for (String uid in toRemove) {
-              batch.delete(eventRef.collection('invitations').doc(uid));
+              await batch.delete(eventRef.collection('invitations').doc(uid));
             }
             final rolesSnap = await eventRef.collection('roles').get();
             for (var roleDoc in rolesSnap.docs) {
               final claimedBy = roleDoc.data()['claimedByUid'];
               if (claimedBy != null && toRemove.contains(claimedBy)) {
-                batch.update(roleDoc.reference, {
+                await batch.update(roleDoc.reference, {
                   'claimedByUid': null,
                   'claimedByName': null,
                 });
@@ -655,8 +722,17 @@ class EventService {
             }
           }
           if (toAdd.isNotEmpty || toRemove.isNotEmpty) {
+            List<dynamic> baseVisibleTo =
+                request.eventData?['visibleTo'] ?? [];
+            try {
+              final freshSnap = await eventRef.get();
+              if (freshSnap.exists && freshSnap.data()?['visibleTo'] is List) {
+                baseVisibleTo =
+                    freshSnap.data()!['visibleTo'] as List<dynamic>;
+              }
+            } catch (_) {}
             final Set<String> updatedVisibleTo = Set<String>.from(
-              request.eventData?['visibleTo'] ?? [],
+              baseVisibleTo,
             );
             updatedVisibleTo.removeAll(toRemove);
             updatedVisibleTo.addAll(toAdd);
@@ -710,7 +786,7 @@ class EventService {
           Set<String> toAdd = newCoHostFriendIds.difference(currentlyInvitedIds);
           if (toAdd.isNotEmpty) {
             for (String uid in toAdd) {
-              batch.set(eventRef.collection('invitations').doc(uid), {
+              await batch.set(eventRef.collection('invitations').doc(uid), {
                 'uid': uid,
                 'role': 'guest',
                 'status': 'pending',
@@ -735,14 +811,14 @@ class EventService {
 
           if (potentialRemoves.isNotEmpty) {
             for (String uid in potentialRemoves) {
-              batch.delete(eventRef.collection('invitations').doc(uid));
+              await batch.delete(eventRef.collection('invitations').doc(uid));
             }
 
             final rolesSnap = await eventRef.collection('roles').get();
             for (var roleDoc in rolesSnap.docs) {
               final claimedBy = roleDoc.data()['claimedByUid'];
               if (claimedBy != null && potentialRemoves.contains(claimedBy)) {
-                batch.update(roleDoc.reference, {
+                await batch.update(roleDoc.reference, {
                   'claimedByUid': null,
                   'claimedByName': null,
                 });
@@ -751,8 +827,17 @@ class EventService {
           }
 
           if (toAdd.isNotEmpty || potentialRemoves.isNotEmpty) {
+            List<dynamic> baseVisibleTo =
+                request.eventData?['visibleTo'] ?? [];
+            try {
+              final freshSnap = await eventRef.get();
+              if (freshSnap.exists && freshSnap.data()?['visibleTo'] is List) {
+                baseVisibleTo =
+                    freshSnap.data()!['visibleTo'] as List<dynamic>;
+              }
+            } catch (_) {}
             final Set<String> updatedVisibleTo = Set<String>.from(
-              request.eventData?['visibleTo'] ?? [],
+              baseVisibleTo,
             );
             updatedVisibleTo.removeAll(potentialRemoves);
             updatedVisibleTo.addAll(toAdd);
@@ -766,11 +851,11 @@ class EventService {
 
         // --- Scoped batch commit ---
         if (updateScope == 'single') {
-          batch.update(eventRef, updateData);
+          await batch.update(eventRef, updateData);
           await batch.commit();
         } else if (updateScope == 'future' && seasonId != null) {
           // Ensure current event gets all its specific updates (including lastMinuteInvites & visibleTo)
-          batch.update(eventRef, updateData);
+          await batch.update(eventRef, updateData);
 
           final currentEventTime = request.eventData!['time'] as Timestamp;
           final futureEvents = await FirebaseFirestore.instance
@@ -820,7 +905,7 @@ class EventService {
               Duration(minutes: durMins),
             );
 
-            batch.update(doc.reference, {
+            await batch.update(doc.reference, {
               ...seasonFields,
               'time': Timestamp.fromDate(updatedInstanceTime),
               'endTime': Timestamp.fromDate(updatedEndTime),
@@ -830,7 +915,11 @@ class EventService {
 
           for (final futureId in otherFutureEventIds) {
             try {
-              await syncEventInvitesWithTeams(futureId);
+              await syncEventInvitesWithTeams(
+                futureId,
+                preFetchedFriendsSnap: friendsSnapshot,
+              );
+              UserCacheRepository.instance.invalidateEvent(futureId);
             } catch (_) {}
           }
 
@@ -848,7 +937,7 @@ class EventService {
                   'bannerUrl': updateData['bannerUrl'],
               });
         } else if (updateScope == 'toggle_off' && seasonId != null) {
-          batch.update(eventRef, {
+          await batch.update(eventRef, {
             ...updateData,
             'seasonId': FieldValue.delete(),
             'seasonInstance': FieldValue.delete(),
@@ -863,37 +952,33 @@ class EventService {
               .where('time', isGreaterThan: currentEventTime)
               .get();
 
-          int opCount = 0;
+          final deleteBatch = ChunkedBatchWriter();
           for (var fDoc in futureEvents.docs) {
             final fRef = fDoc.reference;
             final invs = await fRef.collection('invitations').get();
             for (var inv in invs.docs) {
-              batch.delete(inv.reference);
-              opCount++;
+              await deleteBatch.delete(inv.reference);
             }
             final msgs = await fRef.collection('messages').get();
             for (var m in msgs.docs) {
-              batch.delete(m.reference);
-              opCount++;
+              await deleteBatch.delete(m.reference);
             }
             final rls = await fRef.collection('roles').get();
             for (var r in rls.docs) {
-              batch.delete(r.reference);
-              opCount++;
+              await deleteBatch.delete(r.reference);
             }
-            batch.delete(fRef);
-            opCount++;
-            if (opCount > 400) {
-              await batch.commit();
-              opCount = 0;
-            }
+            await deleteBatch.delete(fRef);
+            UserCacheRepository.instance.invalidateEvent(fDoc.id);
           }
-          if (opCount > 0) await batch.commit();
+          await deleteBatch.commit();
 
           await FirebaseFirestore.instance
               .collection('seasons')
               .doc(seasonId)
               .delete();
+        }
+        if (request.eventId != null) {
+          UserCacheRepository.instance.invalidateEvent(request.eventId!);
         }
       } else {
         // ---------------------------------------------------------------------
@@ -940,17 +1025,8 @@ class EventService {
                     .toSet()
                     .toList();
 
-        // Dynamic batch engine
-        WriteBatch batch = FirebaseFirestore.instance.batch();
-        int operationCount = 0;
-
-        Future<void> commitBatchIfNeeded() async {
-          if (operationCount > 450) {
-            await batch.commit();
-            batch = FirebaseFirestore.instance.batch();
-            operationCount = 0;
-          }
-        }
+        // Chunked batch writer (auto-flushes at 450 ops on every write)
+        final batch = ChunkedBatchWriter();
 
         // Create the Season parent (only if recurring)
         String? newSeasonId;
@@ -960,7 +1036,7 @@ class EventService {
           seasonRef = FirebaseFirestore.instance.collection('seasons').doc();
           newSeasonId = seasonRef.id;
 
-          batch.set(seasonRef, {
+          await batch.set(seasonRef, {
             'hostId': user.uid,
             'coHostId': request.coHostId,
             'title': request.title,
@@ -970,7 +1046,6 @@ class EventService {
             'totalInstances': eventDates.length,
             'createdAt': FieldValue.serverTimestamp(),
           });
-          operationCount++;
         }
 
         List<DocumentReference> createdEventRefs = [];
@@ -999,7 +1074,7 @@ class EventService {
             ...instanceFriendIds,
           };
 
-          batch.set(eventRef, {
+          await batch.set(eventRef, {
             'hostId': user.uid,
             'coHostId': request.coHostId,
             'coHostName': request.coHostName,
@@ -1022,46 +1097,38 @@ class EventService {
             'seasonInstance': newSeasonId != null ? (i + 1) : null,
             'seasonTotal': newSeasonId != null ? eventDates.length : null,
           });
-          operationCount++;
-          await commitBatchIfNeeded();
 
           for (var friendId in instanceFriendIds) {
             final isCoHostFriend = friendId == request.coHostId;
-            batch.set(eventRef.collection('invitations').doc(friendId), {
+            await batch.set(eventRef.collection('invitations').doc(friendId), {
               'uid': friendId,
               'role': isCoHostFriend ? 'co-host' : 'guest',
               'status': 'pending',
               'invitedBy': user.uid,
               'sentAt': FieldValue.serverTimestamp(),
             });
-            operationCount++;
           }
-          await commitBatchIfNeeded();
 
-          batch.set(eventRef.collection('invitations').doc(user.uid), {
+          await batch.set(eventRef.collection('invitations').doc(user.uid), {
             'uid': user.uid,
             'role': 'host',
             'status': 'going',
             'invitedBy': user.uid,
             'sentAt': FieldValue.serverTimestamp(),
           });
-          operationCount++;
-          await commitBatchIfNeeded();
 
           for (String roleTitle in request.roles) {
-            batch.set(eventRef.collection('roles').doc(), {
+            await batch.set(eventRef.collection('roles').doc(), {
               'title': roleTitle,
               'addedBy': user.uid,
               'claimedByUid': null,
               'claimedByName': null,
               'createdAt': FieldValue.serverTimestamp(),
             });
-            operationCount++;
           }
-          await commitBatchIfNeeded();
         }
 
-        if (operationCount > 0) await batch.commit();
+        await batch.commit();
 
         // Banner upload (once, shared across all events in the season)
         if ((request.bannerImageBytes != null || request.bannerImagePath != null) && createdEventRefs.isNotEmpty) {
@@ -1142,25 +1209,26 @@ class EventService {
 
     if (deleteScope == 'single') {
       final eventRef = firestore.collection('events').doc(eventId);
-      final batch = firestore.batch();
+      final batch = ChunkedBatchWriter(firestore: firestore);
 
       final invitesSnap = await eventRef.collection('invitations').get();
       for (var doc in invitesSnap.docs) {
-        batch.delete(doc.reference);
+        await batch.delete(doc.reference);
       }
 
       final messagesSnap = await eventRef.collection('messages').get();
       for (var doc in messagesSnap.docs) {
-        batch.delete(doc.reference);
+        await batch.delete(doc.reference);
       }
 
       final rolesSnap = await eventRef.collection('roles').get();
       for (var doc in rolesSnap.docs) {
-        batch.delete(doc.reference);
+        await batch.delete(doc.reference);
       }
 
-      batch.delete(eventRef);
+      await batch.delete(eventRef);
       await batch.commit();
+      UserCacheRepository.instance.invalidateEvent(eventId);
       lastDeletedEventId.value = eventId;
 
       try {
@@ -1378,13 +1446,15 @@ class EventService {
       final results = await Future.wait([
         firestore.collection('events').where('hostId', isEqualTo: uid).get(),
         firestore.collection('events').where('coHostId', isEqualTo: uid).get(),
+        firestore.collection('users').doc(uid).collection('friends').get(),
       ]);
 
       final hostedDocs = results[0].docs;
       final coHostedDocs = results[1].docs;
+      final myFriendsSnap = results[2];
 
       for (final doc in hostedDocs) {
-        final data = doc.data();
+        final data = Map<String, dynamic>.from(doc.data());
         if (!_isEventActive(data, now)) continue;
 
         final bool inviteAll = data['inviteAll'] ?? true;
@@ -1393,12 +1463,17 @@ class EventService {
 
         if (deletedCircleId != null && circles.contains(deletedCircleId)) {
           circles.remove(deletedCircleId);
+          data['invitedCircles'] = circles;
           await doc.reference.update({'invitedCircles': circles});
         }
 
         if (circleId == null || inviteAll || circles.contains(circleId)) {
           try {
-            await syncEventInvitesWithTeams(doc.id);
+            await syncEventInvitesWithTeams(
+              doc.id,
+              preFetchedEventData: data,
+              preFetchedFriendsSnap: myFriendsSnap,
+            );
           } catch (e) {
             debugPrint("Error syncing hosted event ${doc.id}: $e");
           }
@@ -1406,7 +1481,7 @@ class EventService {
       }
 
       for (final doc in coHostedDocs) {
-        final data = doc.data();
+        final data = Map<String, dynamic>.from(doc.data());
         if (data['hostId'] == uid) continue; // Already handled above
         if (!_isEventActive(data, now)) continue;
 
@@ -1417,6 +1492,7 @@ class EventService {
         if (deletedCircleId != null &&
             coHostCircles.contains(deletedCircleId)) {
           coHostCircles.remove(deletedCircleId);
+          data['coHostInvitedCircles'] = coHostCircles;
           await doc.reference.update({'coHostInvitedCircles': coHostCircles});
         }
 
@@ -1424,7 +1500,11 @@ class EventService {
             coHostInviteAll ||
             coHostCircles.contains(circleId)) {
           try {
-            await syncEventInvitesWithTeams(doc.id);
+            await syncEventInvitesWithTeams(
+              doc.id,
+              preFetchedEventData: data,
+              preFetchedFriendsSnap: myFriendsSnap,
+            );
           } catch (e) {
             debugPrint("Error syncing co-hosted event ${doc.id}: $e");
           }
@@ -1440,15 +1520,24 @@ class EventService {
   /// Strictly queries only the authenticated user's own friends collection to
   /// respect Firestore security rules (`isOwner`), while preserving the other
   /// host/co-host's invitations.
-  static Future<void> syncEventInvitesWithTeams(String eventId) async {
+  static Future<void> syncEventInvitesWithTeams(
+    String eventId, {
+    Map<String, dynamic>? preFetchedEventData,
+    QuerySnapshot<Map<String, dynamic>>? preFetchedFriendsSnap,
+  }) async {
     final currentUser = FirebaseAuth.instance.currentUser;
     if (currentUser == null) return;
 
     final eventRef =
         FirebaseFirestore.instance.collection('events').doc(eventId);
-    final eventSnap = await eventRef.get();
-    if (!eventSnap.exists) return;
-    final eventData = eventSnap.data()!;
+    final Map<String, dynamic> eventData;
+    if (preFetchedEventData != null) {
+      eventData = preFetchedEventData;
+    } else {
+      final eventSnap = await eventRef.get();
+      if (!eventSnap.exists) return;
+      eventData = eventSnap.data()!;
+    }
 
     // Skip past/ended events (Firestore security rules block updates after endTime)
     if (!_isEventActive(eventData)) return;
@@ -1461,11 +1550,12 @@ class EventService {
     final bool isCoHost = coHostId != null && currentUser.uid == coHostId;
     if (!isMainHost && !isCoHost) return;
 
-    final myFriendsSnap = await FirebaseFirestore.instance
-        .collection('users')
-        .doc(currentUser.uid)
-        .collection('friends')
-        .get();
+    final myFriendsSnap = preFetchedFriendsSnap ??
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(currentUser.uid)
+            .collection('friends')
+            .get();
     final Set<String> allMyFriendIds =
         myFriendsSnap.docs.map((d) => d.id).toSet();
 
@@ -1611,20 +1701,20 @@ class EventService {
       return;
     }
 
-    final batch = FirebaseFirestore.instance.batch();
+    final batch = ChunkedBatchWriter();
 
     for (final uid in toClaimHostOwnership) {
-      batch.update(eventRef.collection('invitations').doc(uid), {
+      await batch.update(eventRef.collection('invitations').doc(uid), {
         'invitedBy': hostId,
       });
     }
 
     for (final uid in toRemove) {
-      batch.delete(eventRef.collection('invitations').doc(uid));
+      await batch.delete(eventRef.collection('invitations').doc(uid));
     }
 
     for (final uid in toAdd) {
-      batch.set(eventRef.collection('invitations').doc(uid), {
+      await batch.set(eventRef.collection('invitations').doc(uid), {
         'uid': uid,
         'role': uid == coHostId ? 'co-host' : 'guest',
         'status': 'pending',
@@ -1648,7 +1738,7 @@ class EventService {
     }
 
     if (updateData.isNotEmpty) {
-      batch.update(eventRef, updateData);
+      await batch.update(eventRef, updateData);
     }
 
     // Also unclaim any roles claimed by removed users
@@ -1657,7 +1747,7 @@ class EventService {
       for (final roleDoc in rolesSnap.docs) {
         final claimedBy = roleDoc.data()['claimedByUid'];
         if (claimedBy != null && toRemove.contains(claimedBy)) {
-          batch.update(roleDoc.reference, {
+          await batch.update(roleDoc.reference, {
             'claimedByUid': null,
             'claimedByName': null,
           });
@@ -1666,6 +1756,7 @@ class EventService {
     }
 
     await batch.commit();
+    UserCacheRepository.instance.invalidateEvent(eventId);
   }
 
   /// Returns whether a user with [status] is eligible to claim Squad Needs.

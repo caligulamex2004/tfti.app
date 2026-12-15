@@ -64,19 +64,36 @@ class _CrewAttendeesRailState extends State<CrewAttendeesRail> {
     );
   }
 
-  Stream<DocumentSnapshot>? _getFriendStream(String guestUid) {
-    if (widget.friendStreamProvider != null) {
-      return widget.friendStreamProvider!(guestUid);
+  final Map<String, Stream<DocumentSnapshot>> _friendStreamCache = {};
+
+  @override
+  void didUpdateWidget(covariant CrewAttendeesRail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.currentUserId != widget.currentUserId ||
+        oldWidget.friendStreamProvider != widget.friendStreamProvider) {
+      _friendStreamCache.clear();
     }
-    if (Firebase.apps.isNotEmpty) {
-      return FirebaseFirestore.instance
+  }
+
+  Stream<DocumentSnapshot>? _getFriendStream(String guestUid) {
+    final cached = _friendStreamCache[guestUid];
+    if (cached != null) return cached;
+
+    Stream<DocumentSnapshot>? stream;
+    if (widget.friendStreamProvider != null) {
+      stream = widget.friendStreamProvider!(guestUid);
+    } else if (Firebase.apps.isNotEmpty) {
+      stream = FirebaseFirestore.instance
           .collection('users')
           .doc(widget.currentUserId)
           .collection('friends')
           .doc(guestUid)
           .snapshots();
     }
-    return null;
+    if (stream != null) {
+      _friendStreamCache[guestUid] = stream;
+    }
+    return stream;
   }
 
   @override

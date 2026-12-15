@@ -17,6 +17,8 @@ class WebUpdateService {
 
   Timer? _pollingTimer;
   bool _isChecking = false;
+  int? _latestServerBuild;
+  int? _dismissedBuildNumber;
 
   /// Starts polling for updates if running on Flutter Web.
   void start() {
@@ -56,6 +58,10 @@ class WebUpdateService {
               : int.tryParse(rawBuild?.toString() ?? '0') ?? 0;
 
           if (serverBuild > AppVersion.buildNumber) {
+            _latestServerBuild = serverBuild;
+            if (_dismissedBuildNumber == serverBuild) {
+              return;
+            }
             debugPrint(
               '🚀 [WebUpdate] Update available: local build=${AppVersion.buildNumber}, server build=$serverBuild',
             );
@@ -76,8 +82,9 @@ class WebUpdateService {
     await reloadWebPage();
   }
 
-  /// Dismisses the update banner for the current session.
+  /// Dismisses the update banner for the current detected server build.
   void dismiss() {
+    _dismissedBuildNumber = _latestServerBuild;
     updateAvailable.value = false;
   }
 }

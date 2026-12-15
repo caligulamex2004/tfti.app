@@ -3,6 +3,7 @@ import 'package:any_link_preview/any_link_preview.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../../utils/link_utils.dart';
 import '../../utils/theme_provider.dart';
 import '../../services/contact_resolver.dart';
 import '../../services/contact_service.dart';
@@ -67,15 +68,10 @@ class MessageBubble extends StatelessWidget {
   }
 
   String? _extractUrl(String text) {
-    final RegExp urlRegex = RegExp(
-      r'((https?:\/\/)?(www\.)?[-a-zA-Z0-9@:%._\+~#=]{2,256}\.[a-z]{2,4}\b([-a-zA-Z0-9@:%_\+.~#?&//=]*))',
-      caseSensitive: false,
-    );
-    final match = urlRegex.firstMatch(text);
-    if (match != null) {
-      String url = match.group(0)!;
-      if (!url.startsWith('http')) url = 'https://$url';
-      return url;
+    for (final segment in LinkUtils.parseTextSegments(text)) {
+      if (segment.isLink && segment.uri != null) {
+        return segment.uri.toString();
+      }
     }
     return null;
   }

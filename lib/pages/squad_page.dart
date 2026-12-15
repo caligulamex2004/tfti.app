@@ -55,6 +55,9 @@ class _SquadPageState extends State<SquadPage> {
   final Set<String> _suggestedAddedUids = {};
   final Set<String> _addingSuggestedUids = {};
   bool _isLoadingSuggestions = false;
+  bool _hasLoadedInitialContactSuggestions = false;
+  Stream<List<SquadRequest>>? _incomingRequestsStream;
+  String? _incomingRequestsUid;
 
   @override
   void initState() {
@@ -92,7 +95,9 @@ class _SquadPageState extends State<SquadPage> {
   void _onContactResolverUpdated() {
     if (mounted) {
       setState(() {});
-      if (ContactResolver.instance.hasWarmedUp) {
+      if (ContactResolver.instance.hasWarmedUp &&
+          !_hasLoadedInitialContactSuggestions) {
+        _hasLoadedInitialContactSuggestions = true;
         _loadSuggestedContacts();
       }
     }
@@ -264,6 +269,10 @@ class _SquadPageState extends State<SquadPage> {
   }
 
   void _shareInviteLink() {
+    if (_myUsername.trim().isEmpty) {
+      AppToast.info("Loading your profile handle...");
+      return;
+    }
     final link = "https://tfti-app.web.app/add/@$_myUsername";
     Clipboard.setData(ClipboardData(text: link));
     HapticFeedback.lightImpact();
@@ -343,9 +352,16 @@ class _SquadPageState extends State<SquadPage> {
         }
       }
 
+      final Set<String> seenNotOnTftiKeys = {};
       for (var phone in allPhones) {
         if (!allTftiPhones.contains(phone)) {
-          notOnTfti.add(phoneToContact[phone]!);
+          final contact = phoneToContact[phone]!;
+          final dedupKey = contact.id != null && contact.id!.isNotEmpty
+              ? contact.id!
+              : '${contact.displayName ?? ''}|$phone';
+          if (seenNotOnTftiKeys.add(dedupKey)) {
+            notOnTfti.add(contact);
+          }
         }
       }
 
@@ -395,10 +411,11 @@ class _SquadPageState extends State<SquadPage> {
         Navigator.pop(context);
       }
       debugPrint("Error fetching contacts: $e");
+      AppToast.error("Could not load contacts. Please try again.");
     }
   }
 
-  Future<void> _inviteViaSms(String phone) async {
+  Future<bool> _inviteViaSms(String phone) async {
     const String kAppUrl = "https://tfti-app.web.app";
     final String message =
         "Hey! Join me on tfti.app so I can invite you to events! Check it out: $kAppUrl";
@@ -406,11 +423,14 @@ class _SquadPageState extends State<SquadPage> {
       'sms:$phone?body=${Uri.encodeComponent(message)}',
     );
     try {
-      if (!await launchUrl(smsLaunchUri) && mounted) {
+      final launched = await launchUrl(smsLaunchUri);
+      if (!launched && mounted) {
         AppToast.error("Could not launch SMS app.");
       }
+      return launched;
     } catch (e) {
       AppToast.error("Could not launch SMS.");
+      return false;
     }
   }
 
@@ -766,8 +786,12 @@ class _SquadPageState extends State<SquadPage> {
   }
 
   Widget _buildSquadRequestsStream(String myUid) {
+    if (_incomingRequestsStream == null || _incomingRequestsUid != myUid) {
+      _incomingRequestsUid = myUid;
+      _incomingRequestsStream = FriendService.incomingRequestsStream(myUid);
+    }
     return StreamBuilder<List<SquadRequest>>(
-      stream: FriendService.incomingRequestsStream(myUid),
+      stream: _incomingRequestsStream,
       builder: (context, snapshot) {
         final requests = snapshot.data ?? [];
         if (requests.isEmpty) {
@@ -776,43 +800,55 @@ class _SquadPageState extends State<SquadPage> {
         return SquadRequestsSection(
           requests: requests,
           onSquadUp: (req) async {
-            await FriendService.acceptSquadRequest(
-              myUid: myUid,
-              requesterUid: req.fromUid,
-            );
-            if (mounted) {
-              setState(() {
-                _removedFriendUids.remove(req.fromUid);
-              });
+            try {
+              await FriendService.acceptSquadRequest(
+                myUid: myUid,
+                requesterUid: req.fromUid,
+              );
+              if (mounted) {
+                setState(() {
+                  _removedFriendUids.remove(req.fromUid);
+                });
+              }
+              final reqName = req.displayName.isNotEmpty
+                  ? req.displayName
+                  : '@${req.username}';
+              AppToast.success(
+                "Squadded up with $reqName!",
+                duration: const Duration(seconds: 5),
+                actionLabel: "Add to Teams",
+                onAction: () => _openAssignTeamsForFriend(
+                  friendUid: req.fromUid,
+                  friendName: reqName,
+                  avatarUrl: req.avatarUrl,
+                  avatarColorValue: req.avatarColor,
+                ),
+              );
+            } catch (e) {
+              AppToast.error("Could not accept squad request.");
             }
-            final reqName = req.displayName.isNotEmpty
-                ? req.displayName
-                : '@${req.username}';
-            AppToast.success(
-              "Squadded up with $reqName!",
-              duration: const Duration(seconds: 5),
-              actionLabel: "Add to Teams",
-              onAction: () => _openAssignTeamsForFriend(
-                friendUid: req.fromUid,
-                friendName: reqName,
-                avatarUrl: req.avatarUrl,
-                avatarColorValue: req.avatarColor,
-              ),
-            );
           },
           onPass: (req) async {
-            await FriendService.passSquadRequest(
-              myUid: myUid,
-              requesterUid: req.fromUid,
-            );
-            AppToast.info("Passed on squad request.");
+            try {
+              await FriendService.passSquadRequest(
+                myUid: myUid,
+                requesterUid: req.fromUid,
+              );
+              AppToast.info("Passed on squad request.");
+            } catch (e) {
+              AppToast.error("Could not dismiss squad request.");
+            }
           },
           onBlock: (req) async {
-            await FriendService.blockSquadRequest(
-              myUid: myUid,
-              requesterUid: req.fromUid,
-            );
-            AppToast.info("Blocked user.");
+            try {
+              await FriendService.blockSquadRequest(
+                myUid: myUid,
+                requesterUid: req.fromUid,
+              );
+              AppToast.info("Blocked user.");
+            } catch (e) {
+              AppToast.error("Could not block user.");
+            }
           },
         );
       },

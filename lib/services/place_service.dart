@@ -1,13 +1,31 @@
+import 'dart:collection';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:tftiapp/models/place_model.dart';
 
+class _PlaceDetailsCacheEntry {
+  final PlaceDetailsModel details;
+  final DateTime cachedAt;
+
+  _PlaceDetailsCacheEntry(this.details) : cachedAt = DateTime.now();
+
+  bool isExpired(Duration ttl) => DateTime.now().difference(cachedAt) > ttl;
+}
+
 class PlaceService {
   static final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   static const String _apiKey = String.fromEnvironment('PLACES_API_KEY');
+  static const int _maxDetailsCacheEntries = 40;
+  static const Duration _detailsCacheTtl = Duration(minutes: 20);
 
-  /// In-memory cache of fetched PlaceDetailsModel by placeId or query key
-  static final Map<String, PlaceDetailsModel> _detailsCache = {};
+  /// Bounded LRU + TTL cache of fetched PlaceDetailsModel by placeId or query key
+  static final LinkedHashMap<String, _PlaceDetailsCacheEntry> _detailsCache =
+      LinkedHashMap();
+
+  /// Clears cached place details (e.g. on user sign-out).
+  static void clearCache() {
+    _detailsCache.clear();
+  }
 
   /// Stream of saved/favorite places for a user
   static Stream<List<SavedPlace>> placesStream(String uid) {
@@ -170,8 +188,16 @@ class PlaceService {
   }) async {
     final cacheKey =
         '${placeId ?? queryFallback ?? ''}_${isDark ? 'dark' : 'light'}';
-    if (cacheKey.length > 6 && _detailsCache.containsKey(cacheKey)) {
-      return _detailsCache[cacheKey];
+    if (cacheKey.length > 6) {
+      final cached = _detailsCache[cacheKey];
+      if (cached != null) {
+        if (!cached.isExpired(_detailsCacheTtl)) {
+          _detailsCache.remove(cacheKey);
+          _detailsCache[cacheKey] = cached;
+          return cached.details;
+        }
+        _detailsCache.remove(cacheKey);
+      }
     }
 
     final callable = FirebaseFunctions.instance.httpsCallable('placeDetails');
@@ -206,7 +232,11 @@ class PlaceService {
       final detailsMap = Map<String, dynamic>.from(data['details'] as Map);
       final model = PlaceDetailsModel.fromMap(detailsMap);
       if (cacheKey.length > 6) {
-        _detailsCache[cacheKey] = model;
+        _detailsCache.remove(cacheKey);
+        _detailsCache[cacheKey] = _PlaceDetailsCacheEntry(model);
+        while (_detailsCache.length > _maxDetailsCacheEntries) {
+          _detailsCache.remove(_detailsCache.keys.first);
+        }
       }
       return model;
     }

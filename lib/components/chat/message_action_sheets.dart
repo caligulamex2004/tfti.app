@@ -216,68 +216,14 @@ class MessageOptionsSheet extends StatelessWidget {
               title: const Text("Edit Message"),
               onTap: () async {
                 final currentText = (data['text'] as String?) ?? '';
-                final editController = TextEditingController(text: currentText);
-
+                final hasImage = data['imageUrl'] != null &&
+                    (data['imageUrl'] as String).isNotEmpty;
                 final updatedText = await showDialog<String>(
                   context: context,
-                  builder: (dialogCtx) {
-                    final isDark =
-                        Theme.of(dialogCtx).brightness == Brightness.dark;
-                    final primaryColor =
-                        Theme.of(dialogCtx).colorScheme.primary;
-
-                    return AlertDialog(
-                      backgroundColor: Theme.of(dialogCtx).cardColor,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      title: const Text("Edit Message"),
-                      content: TextField(
-                        controller: editController,
-                        autofocus: true,
-                        textCapitalization: TextCapitalization.sentences,
-                        maxLines: 5,
-                        minLines: 1,
-                        decoration: InputDecoration(
-                          hintText: "Edit your message...",
-                          filled: true,
-                          fillColor: isDark
-                              ? Colors.grey.shade900
-                              : Colors.grey.shade100,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide.none,
-                          ),
-                        ),
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(dialogCtx, null),
-                          child: const Text("Cancel"),
-                        ),
-                        ElevatedButton(
-                          onPressed: () {
-                            final text = editController.text.trim();
-                            final hasImage = data['imageUrl'] != null &&
-                                (data['imageUrl'] as String).isNotEmpty;
-                            if (text.isEmpty && !hasImage) {
-                              return;
-                            }
-                            Navigator.pop(dialogCtx, text);
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: primaryColor,
-                            foregroundColor: Colors.white,
-                          ),
-                          child: const Text("Save"),
-                        ),
-                      ],
-                    );
-                  },
+                  builder: (_) => _EditMessageDialog(
+                    initialText: currentText,
+                    hasImage: hasImage,
+                  ),
                 );
 
                 if (context.mounted) {
@@ -320,6 +266,7 @@ class MessageOptionsSheet extends StatelessWidget {
                       await doc.reference.update(updateData);
                     } catch (e) {
                       debugPrint("Failed to edit message: $e");
+                      AppToast.error('Failed to save edit.');
                     }
                   }
                 }
@@ -333,7 +280,12 @@ class MessageOptionsSheet extends StatelessWidget {
               ),
               onTap: () async {
                 Navigator.pop(context);
-                await doc.reference.delete();
+                try {
+                  await doc.reference.delete();
+                } catch (e) {
+                  debugPrint("Failed to delete message: $e");
+                  AppToast.error('Failed to delete message.');
+                }
               },
             ),
           ],
@@ -738,6 +690,87 @@ class MessageReadBySheet extends StatelessWidget {
           }),
         ],
       ),
+    );
+  }
+}
+
+class _EditMessageDialog extends StatefulWidget {
+  final String initialText;
+  final bool hasImage;
+
+  const _EditMessageDialog({
+    required this.initialText,
+    required this.hasImage,
+  });
+
+  @override
+  State<_EditMessageDialog> createState() => _EditMessageDialogState();
+}
+
+class _EditMessageDialogState extends State<_EditMessageDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialText);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor = Theme.of(context).colorScheme.primary;
+
+    return AlertDialog(
+      backgroundColor: Theme.of(context).cardColor,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: const Text("Edit Message"),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        textCapitalization: TextCapitalization.sentences,
+        maxLines: 5,
+        minLines: 1,
+        decoration: InputDecoration(
+          hintText: "Edit your message...",
+          filled: true,
+          fillColor: isDark ? Colors.grey.shade900 : Colors.grey.shade100,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 10,
+          ),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide.none,
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, null),
+          child: const Text("Cancel"),
+        ),
+        ElevatedButton(
+          onPressed: () {
+            final text = _controller.text.trim();
+            if (text.isEmpty && !widget.hasImage) {
+              return;
+            }
+            Navigator.pop(context, text);
+          },
+          style: ElevatedButton.styleFrom(
+            backgroundColor: primaryColor,
+            foregroundColor: Theme.of(context).colorScheme.onPrimary,
+          ),
+          child: const Text("Save"),
+        ),
+      ],
     );
   }
 }

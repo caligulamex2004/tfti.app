@@ -207,7 +207,8 @@ class _HomePageState extends State<HomePage> {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
-    hostData['uid'] = hostId;
+    final bool isSelf = hostId == user.uid;
+    final profileData = <String, dynamic>{...hostData, 'uid': hostId};
 
     showModalBottomSheet(
       context: context,
@@ -217,28 +218,40 @@ class _HomePageState extends State<HomePage> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => UserProfileSheet(
-        userData: hostData,
+        userData: profileData,
         currentUserId: user.uid,
-        isGoated: goatedUids.contains(hostId),
-        isBlocked: blockedUids.contains(hostId),
-        onToggleGoated: (currentGoated) async {
-          Navigator.pop(ctx);
-          HapticFeedback.mediumImpact();
-          await FriendService.toggleGoated(
-            myUid: user.uid,
-            friendUid: hostId,
-            isGoated: !currentGoated,
-          );
-        },
-        onToggleBlocked: (currentBlocked) async {
-          Navigator.pop(ctx);
-          HapticFeedback.heavyImpact();
-          await UserService.toggleBlockUser(
-            myUid: user.uid,
-            targetUid: hostId,
-            isBlocked: !currentBlocked,
-          );
-        },
+        isGoated: !isSelf && goatedUids.contains(hostId),
+        isBlocked: !isSelf && blockedUids.contains(hostId),
+        onToggleGoated: isSelf
+            ? null
+            : (currentGoated) async {
+                Navigator.pop(ctx);
+                HapticFeedback.mediumImpact();
+                try {
+                  await FriendService.toggleGoated(
+                    myUid: user.uid,
+                    friendUid: hostId,
+                    isGoated: !currentGoated,
+                  );
+                } catch (e) {
+                  AppToast.error('Could not update VIP status.');
+                }
+              },
+        onToggleBlocked: isSelf
+            ? null
+            : (currentBlocked) async {
+                Navigator.pop(ctx);
+                HapticFeedback.heavyImpact();
+                try {
+                  await UserService.toggleBlockUser(
+                    myUid: user.uid,
+                    targetUid: hostId,
+                    isBlocked: !currentBlocked,
+                  );
+                } catch (e) {
+                  AppToast.error('Could not update block status.');
+                }
+              },
       ),
     );
   }

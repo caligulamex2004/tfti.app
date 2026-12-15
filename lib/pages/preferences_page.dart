@@ -480,7 +480,7 @@ class _PreferencesPageState extends State<PreferencesPage> {
           trailing = ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: primaryColor,
-              foregroundColor: Colors.white,
+              foregroundColor: Theme.of(context).colorScheme.onPrimary,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),

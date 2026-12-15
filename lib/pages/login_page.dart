@@ -222,79 +222,101 @@ class _LoginPageState extends State<LoginPage> {
       }
     });
 
-    await FirebaseAuth.instance.verifyPhoneNumber(
-      phoneNumber: _completePhoneNumber,
-      forceResendingToken: isResend ? _resendToken : null,
+    try {
+      await FirebaseAuth.instance.verifyPhoneNumber(
+        phoneNumber: _completePhoneNumber,
+        forceResendingToken: isResend ? _resendToken : null,
 
-      verificationCompleted: (PhoneAuthCredential credential) async {
-        _verificationWatchdogTimer?.cancel();
-        final currentName = _nameController.text.trim();
-        final currentUsername = _usernameController.text.trim();
+        verificationCompleted: (PhoneAuthCredential credential) async {
+          _verificationWatchdogTimer?.cancel();
+          final currentName = mounted ? _nameController.text.trim() : '';
+          final currentUsername =
+              mounted ? _usernameController.text.trim() : '';
 
-        try {
-          final userCredential = await FirebaseAuth.instance
-              .signInWithCredential(credential);
-          final user = userCredential.user;
-          if (user != null) {
-            await AuthService.ensureUserDocExists(
-              user: user,
-              enteredName: currentName,
-              enteredUsername: currentUsername,
-              agreedToToS: _agreedToToS,
-              agreedToPrivacy: _agreedToPrivacy,
+          try {
+            final userCredential = await FirebaseAuth.instance
+                .signInWithCredential(credential);
+            final user = userCredential.user;
+            if (user != null) {
+              await AuthService.ensureUserDocExists(
+                user: user,
+                enteredName: currentName,
+                enteredUsername: currentUsername,
+                agreedToToS: _agreedToToS,
+                agreedToPrivacy: _agreedToPrivacy,
+              );
+              await AuthService.saveDeviceToken(user);
+            }
+          } catch (e) {
+            debugPrint("Auto-verify error: $e");
+            if (mounted) {
+              setState(() => _isLoading = false);
+            }
+            AppToast.error(
+              "Could not finish sign-in. Please try entering the code.",
             );
-            await AuthService.saveDeviceToken(user);
           }
-        } catch (e) {
-          debugPrint("Auto-verify error: $e");
-        }
-      },
+        },
 
-      verificationFailed: (FirebaseAuthException e) {
-        _verificationWatchdogTimer?.cancel();
-        if (!mounted) {
-          return;
-        }
+        verificationFailed: (FirebaseAuthException e) {
+          _verificationWatchdogTimer?.cancel();
+          if (!mounted) {
+            return;
+          }
 
-        setState(() {
-          _isLoading = false;
-        });
-        String msg = "Error ${e.code}: ${e.message}";
-        if (e.code == 'invalid-phone-number') {
-          msg = "That phone number doesn't look right.";
-        } else if (e.code == 'too-many-requests') {
-          msg = "Whoa! Too many tries. Wait a bit.";
-        }
-
-        AppToast.error(msg, duration: const Duration(seconds: 5));
-      },
-
-      codeSent: (String verificationId, int? resendToken) {
-        _verificationWatchdogTimer?.cancel();
-        if (mounted) {
           setState(() {
-            _verificationId = verificationId;
-            _resendToken = resendToken;
-            _codeSent = true;
             _isLoading = false;
           });
-          _startTimer();
-        }
-      },
+          String msg = "Error ${e.code}: ${e.message}";
+          if (e.code == 'invalid-phone-number') {
+            msg = "That phone number doesn't look right.";
+          } else if (e.code == 'too-many-requests') {
+            msg = "Whoa! Too many tries. Wait a bit.";
+          }
 
-      codeAutoRetrievalTimeout: (String verificationId) {
-        if (mounted) {
-          setState(() {
-            _verificationId = verificationId;
-            _canResend = true;
-          });
-        }
-      },
-    );
+          AppToast.error(msg, duration: const Duration(seconds: 5));
+        },
+
+        codeSent: (String verificationId, int? resendToken) {
+          _verificationWatchdogTimer?.cancel();
+          if (mounted) {
+            setState(() {
+              _verificationId = verificationId;
+              _resendToken = resendToken;
+              _codeSent = true;
+              _isLoading = false;
+            });
+            _startTimer();
+          }
+        },
+
+        codeAutoRetrievalTimeout: (String verificationId) {
+          if (mounted) {
+            setState(() {
+              _verificationId = verificationId;
+              _canResend = true;
+            });
+          }
+        },
+      );
+    } catch (e) {
+      _verificationWatchdogTimer?.cancel();
+      debugPrint("verifyPhoneNumber error: $e");
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+      AppToast.error("Could not start verification. Please try again.");
+    }
   }
 
   Future<void> _signInWithOTP() async {
     if (_otpController.text.isEmpty) {
+      return;
+    }
+
+    final verificationId = _verificationId;
+    if (verificationId == null || verificationId.isEmpty) {
+      AppToast.error("Verification expired. Please resend the code.");
       return;
     }
 
@@ -307,7 +329,7 @@ class _LoginPageState extends State<LoginPage> {
 
     try {
       final credential = PhoneAuthProvider.credential(
-        verificationId: _verificationId!,
+        verificationId: verificationId,
         smsCode: _otpController.text.trim(),
       );
 
@@ -326,7 +348,7 @@ class _LoginPageState extends State<LoginPage> {
         );
         await AuthService.saveDeviceToken(user);
       }
-    } catch (e) {
+    } on FirebaseAuthException catch (e) {
       if (!mounted) {
         return;
       }
@@ -334,7 +356,20 @@ class _LoginPageState extends State<LoginPage> {
       setState(() {
         _isLoading = false;
       });
-      AppToast.error("Invalid Code. Try again.");
+      final msg = e.code == 'session-expired'
+          ? "Code expired. Please request a new one."
+          : "Invalid Code. Try again.";
+      AppToast.error(msg);
+    } catch (e) {
+      debugPrint("Profile creation / post-auth error: $e");
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _isLoading = false;
+      });
+      AppToast.error("Could not finish account setup. Please try again.");
     }
   }
 

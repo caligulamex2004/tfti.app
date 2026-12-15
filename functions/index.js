@@ -101,6 +101,54 @@ function lookupIpLowMem(ipStr) {
 admin.initializeApp();
 const db = admin.firestore();
 
+const MAX_BATCH_OPS = 450;
+const MAX_FCM_MULTICAST_TOKENS = 500;
+
+/**
+ * Wraps Firestore WriteBatch so large sweeps automatically flush before
+ * hitting Firestore's 500-operation per-batch limit.
+ */
+function createChunkedBatch(firestoreDb, maxOps = MAX_BATCH_OPS) {
+    let batch = firestoreDb.batch();
+    let pending = 0;
+
+    async function flushIfNeeded() {
+        if (pending >= maxOps) {
+            await batch.commit();
+            batch = firestoreDb.batch();
+            pending = 0;
+        }
+    }
+
+    return {
+        async set(ref, data, options) {
+            if (options) {
+                batch.set(ref, data, options);
+            } else {
+                batch.set(ref, data);
+            }
+            pending++;
+            await flushIfNeeded();
+        },
+        async update(ref, data) {
+            batch.update(ref, data);
+            pending++;
+            await flushIfNeeded();
+        },
+        async delete(ref) {
+            batch.delete(ref);
+            pending++;
+            await flushIfNeeded();
+        },
+        async commit() {
+            if (pending === 0) return;
+            await batch.commit();
+            batch = firestoreDb.batch();
+            pending = 0;
+        },
+    };
+}
+
 // --- NOTIFICATION HELPERS (Multi-Device & Web Push) ---
 function getUserTokens(userData) {
     if (!userData) return [];
@@ -140,55 +188,73 @@ async function sendMulticastToTokens(tokens, basePayload) {
     const uniqueTokens = Array.from(new Set(tokens.filter(t => typeof t === "string" && t.length > 0)));
     if (uniqueTokens.length === 0) return;
 
-    const message = {
-        ...basePayload,
-        tokens: uniqueTokens
-    };
+    const deadTokens = [];
 
-    try {
-        const response = await admin.messaging().sendEachForMulticast(message);
-        logger.log(`Multicast sent to ${uniqueTokens.length} devices: ${response.successCount} succeeded, ${response.failureCount} failed.`);
+    for (let i = 0; i < uniqueTokens.length; i += MAX_FCM_MULTICAST_TOKENS) {
+        const tokenChunk = uniqueTokens.slice(i, i + MAX_FCM_MULTICAST_TOKENS);
+        const message = {
+            ...basePayload,
+            tokens: tokenChunk,
+        };
 
-        if (response.failureCount > 0) {
-            const deadTokens = [];
-            response.responses.forEach((resp, idx) => {
-                if (!resp.success) {
-                    const errCode = resp.error?.code;
-                    if (
-                        errCode === "messaging/registration-token-not-registered" ||
-                        errCode === "messaging/invalid-registration-token"
-                    ) {
-                        deadTokens.push(uniqueTokens[idx]);
-                    }
-                }
-            });
+        try {
+            const response = await admin.messaging().sendEachForMulticast(message);
+            logger.log(`Multicast sent to ${tokenChunk.length} devices: ${response.successCount} succeeded, ${response.failureCount} failed.`);
 
-            if (deadTokens.length > 0) {
-                for (let i = 0; i < deadTokens.length; i += 10) {
-                    const chunk = deadTokens.slice(i, i + 10);
-                    try {
-                        const usersToPrune = await db.collection("users")
-                            .where("fcmTokens", "array-contains-any", chunk)
-                            .get();
-
-                        const batch = db.batch();
-                        usersToPrune.docs.forEach(doc => {
-                            batch.update(doc.ref, {
-                                fcmTokens: admin.firestore.FieldValue.arrayRemove(...chunk)
-                            });
-                        });
-                        if (!usersToPrune.empty) {
-                            await batch.commit();
-                            logger.log(`Pruned ${deadTokens.length} stale FCM token(s) from user profiles.`);
+            if (response.failureCount > 0) {
+                response.responses.forEach((resp, idx) => {
+                    if (!resp.success) {
+                        const errCode = resp.error?.code;
+                        if (
+                            errCode === "messaging/registration-token-not-registered" ||
+                            errCode === "messaging/invalid-registration-token"
+                        ) {
+                            deadTokens.push(tokenChunk[idx]);
                         }
-                    } catch (pruneErr) {
-                        logger.error("Failed to prune stale tokens:", pruneErr);
                     }
+                });
+            }
+        } catch (error) {
+            logger.error("Error executing sendMulticastToTokens chunk:", error);
+        }
+    }
+
+    if (deadTokens.length > 0) {
+        const deadTokenSet = new Set(deadTokens);
+        for (let i = 0; i < deadTokens.length; i += 10) {
+            const chunk = deadTokens.slice(i, i + 10);
+            try {
+                const [arrayUsers, legacyUsers] = await Promise.all([
+                    db.collection("users")
+                        .where("fcmTokens", "array-contains-any", chunk)
+                        .get(),
+                    db.collection("users")
+                        .where("fcmToken", "in", chunk)
+                        .get(),
+                ]);
+
+                const userMap = new Map();
+                arrayUsers.docs.forEach(doc => userMap.set(doc.id, doc));
+                legacyUsers.docs.forEach(doc => userMap.set(doc.id, doc));
+
+                if (userMap.size > 0) {
+                    const pruneBatch = createChunkedBatch(db);
+                    for (const doc of userMap.values()) {
+                        const updatePayload = {
+                            fcmTokens: admin.firestore.FieldValue.arrayRemove(...chunk),
+                        };
+                        if (deadTokenSet.has(doc.data()?.fcmToken)) {
+                            updatePayload.fcmToken = admin.firestore.FieldValue.delete();
+                        }
+                        await pruneBatch.update(doc.ref, updatePayload);
+                    }
+                    await pruneBatch.commit();
+                    logger.log(`Pruned ${chunk.length} stale FCM token(s) from ${userMap.size} user profile(s).`);
                 }
+            } catch (pruneErr) {
+                logger.error("Failed to prune stale tokens:", pruneErr);
             }
         }
-    } catch (error) {
-        logger.error("Error executing sendMulticastToTokens:", error);
     }
 }
 
@@ -213,7 +279,7 @@ exports.dailyCleanup = onSchedule({
         return;
     } 
 
-    const batch = db.batch();
+    const batch = createChunkedBatch(db);
     const bucket = admin.storage().bucket(); // Instantiates the storage bucket
     let deleteCount = 0;
 
@@ -258,13 +324,13 @@ exports.dailyCleanup = onSchedule({
             doc.ref.collection("roles").get(),
             doc.ref.collection("rsvpNotifState").get(),
         ]);
-        messages.forEach(msg => batch.delete(msg.ref));
-        invitations.forEach(invite => batch.delete(invite.ref));
-        roles.forEach(role => batch.delete(role.ref));
-        rsvpNotifState.forEach(stateDoc => batch.delete(stateDoc.ref));
+        for (const msg of messages.docs) await batch.delete(msg.ref);
+        for (const invite of invitations.docs) await batch.delete(invite.ref);
+        for (const role of roles.docs) await batch.delete(role.ref);
+        for (const stateDoc of rsvpNotifState.docs) await batch.delete(stateDoc.ref);
 
         // Delete the Parent Event
-        batch.delete(doc.ref);
+        await batch.delete(doc.ref);
         deleteCount++;
     }
 
@@ -424,22 +490,31 @@ exports.notifyEventUpdate = onDocumentUpdated("events/{eventId}", async (event) 
     const invitationsSnap = await db.collection(`events/${eventId}/invitations`).get();
     if (invitationsSnap.empty) return;
 
-    const tokens = [];
+    const candidateUserIds = [];
     for (const invite of invitationsSnap.docs) {
         const userId = invite.id;
         if (userId === newData.hostId) continue; // Don't notify the host of their own action
+        if (invite.data()?.status === "declined") continue; // Don't disturb declined guests
+        candidateUserIds.push(userId);
+    }
 
-        const userDoc = await db.collection("users").doc(userId).get();
+    if (candidateUserIds.length === 0) return;
+
+    const userRefs = candidateUserIds.map(uid => db.collection("users").doc(uid));
+    const userDocs = await fetchDocsByRefs(db, userRefs);
+
+    const tokens = [];
+    for (const userDoc of userDocs) {
+        if (!userDoc?.exists) continue;
         const userData = userDoc.data();
-        
-        // --- NEW: SHADOW BAN CHECK ---
+
+        // --- SHADOW BAN CHECK ---
         const blockedUids = userData?.blockedUids || [];
         if (blockedUids.includes(newData.hostId)) {
             continue; // Silently skip notifying this user about the host's updates
         }
 
         const wantsUpdates = userData?.notificationSettings?.updates ?? true;
-        
         const userTokens = getUserTokens(userData);
         if (userTokens.length > 0 && wantsUpdates) {
             tokens.push(...userTokens);
@@ -527,6 +602,12 @@ exports.notifyNewChatMessage = onDocumentCreated("events/{eventId}/messages/{mes
 
         const [eventDoc, userDoc, inviteDoc, senderDoc] = await fetchDocsByRefs(db, whisperRefs);
 
+        const senderData = senderDoc?.exists ? (senderDoc.data() || {}) : {};
+        if (senderData.isBanned === true) {
+            logger.log(`Suppressing whisper notification from banned user ${senderId}`);
+            return;
+        }
+
         const userData = userDoc?.exists ? userDoc.data() : null;
         const userTokens = getUserTokens(userData);
         if (userTokens.length === 0) return;
@@ -548,7 +629,6 @@ exports.notifyNewChatMessage = onDocumentCreated("events/{eventId}/messages/{mes
         if (mutedSenderUids.includes(senderId)) return;
 
         const eventTitle = eventDoc?.data()?.title || "Event Chat";
-        const senderData = senderDoc?.exists ? (senderDoc.data() || {}) : {};
         const senderName = rawSenderName !== "Someone" ? rawSenderName : (senderData.displayName || "Someone");
         const senderPhone = extractUserPhone(senderData);
 
@@ -621,6 +701,11 @@ exports.notifyNewChatMessage = onDocumentCreated("events/{eventId}/messages/{mes
     }
     const userDocs = await fetchDocsByRefs(db, userRefs);
     const senderDoc = senderId ? userDocs[candidates.length] : null;
+    const senderData = senderDoc?.exists ? (senderDoc.data() || {}) : {};
+    if (senderData.isBanned === true) {
+        logger.log(`Suppressing chat notification from banned user ${senderId}`);
+        return;
+    }
 
     const standardTokens = [];
     const mentionedTokens = [];
@@ -654,7 +739,6 @@ exports.notifyNewChatMessage = onDocumentCreated("events/{eventId}/messages/{mes
     if (mentionedTokens.length === 0 && standardTokens.length === 0) return;
 
     const eventTitle = eventDoc.data()?.title || "Event Chat";
-    const senderData = senderDoc?.exists ? (senderDoc.data() || {}) : {};
     const senderName = rawSenderName !== "Someone" ? rawSenderName : (senderData.displayName || "Someone");
     const senderPhone = extractUserPhone(senderData);
 
@@ -733,8 +817,8 @@ exports.notifyBetterGetGoing = onSchedule({
         const eventId = doc.id;
         const eventData = doc.data();
 
-        // Skip if we already sent the 60-minute warning
-        if (eventData.notifiedBetterGetGoing) continue;
+        // Skip if already notified, past, or still an unresolved Vibe Check poll
+        if (eventData.notifiedBetterGetGoing || eventData.isPast === true || eventData.type === "vibe_check") continue;
 
         // Mark as notified immediately to prevent duplicate sends
         await doc.ref.update({ notifiedBetterGetGoing: true });
@@ -746,11 +830,17 @@ exports.notifyBetterGetGoing = onSchedule({
 
         if (invitationsSnap.empty) continue;
 
+        const userRefs = invitationsSnap.docs.map(invite => db.collection("users").doc(invite.id));
+        const userDocs = await fetchDocsByRefs(db, userRefs);
+
         const tokens = [];
-        for (const invite of invitationsSnap.docs) {
-            const userId = invite.id;
-            const userDoc = await db.collection("users").doc(userId).get();
+        for (const userDoc of userDocs) {
+            if (!userDoc?.exists) continue;
             const userData = userDoc.data();
+
+            // Shadow ban check
+            const blockedUids = userData?.blockedUids || [];
+            if (eventData.hostId && blockedUids.includes(eventData.hostId)) continue;
 
             // Respect notification settings (defaulting to true if undefined)
             const wantsReminders = userData?.notificationSettings?.reminder_hour ?? true;
@@ -802,8 +892,8 @@ exports.notifyHappeningNow = onSchedule({
         const eventId = doc.id;
         const eventData = doc.data();
 
-        // Skip if we already sent the kickoff notification
-        if (eventData.notifiedHappeningNow) continue;
+        // Skip if already notified, past, or still an unresolved Vibe Check poll
+        if (eventData.notifiedHappeningNow || eventData.isPast === true || eventData.type === "vibe_check") continue;
 
         // Mark as notified immediately
         await doc.ref.update({ notifiedHappeningNow: true });
@@ -815,11 +905,17 @@ exports.notifyHappeningNow = onSchedule({
 
         if (invitationsSnap.empty) continue;
 
+        const userRefs = invitationsSnap.docs.map(invite => db.collection("users").doc(invite.id));
+        const userDocs = await fetchDocsByRefs(db, userRefs);
+
         const tokens = [];
-        for (const invite of invitationsSnap.docs) {
-            const userId = invite.id;
-            const userDoc = await db.collection("users").doc(userId).get();
+        for (const userDoc of userDocs) {
+            if (!userDoc?.exists) continue;
             const userData = userDoc.data();
+
+            // Shadow ban check
+            const blockedUids = userData?.blockedUids || [];
+            if (eventData.hostId && blockedUids.includes(eventData.hostId)) continue;
 
             const wantsReminders = userData?.notificationSettings?.reminder_start ?? true;
             const userTokens = getUserTokens(userData);
@@ -866,7 +962,7 @@ exports.resolveExpiredVibeChecks = onSchedule({
 
     if (snapshot.empty) return;
 
-    const batch = db.batch();
+    const batch = createChunkedBatch(db);
     let resolveCount = 0;
     const notificationsToSend = []; // NEW: Array to hold our captain notifications
 
@@ -919,7 +1015,7 @@ exports.resolveExpiredVibeChecks = onSchedule({
             const winnerId = winningIds[0];
             const winnerOpt = pollOptions.find(o => o.id === winnerId);
 
-            batch.update(doc.ref, {
+            await batch.update(doc.ref, {
                 type: 'event', 
                 lockedOptionId: winnerId,
                 title: winnerOpt.title,
@@ -928,9 +1024,9 @@ exports.resolveExpiredVibeChecks = onSchedule({
                 lastUpdatedAt: admin.firestore.FieldValue.serverTimestamp()
             });
 
-            invitesSnap.docs.forEach(inviteDoc => {
+            for (const inviteDoc of invitesSnap.docs) {
                 const invite = inviteDoc.data();
-                if (invite.status === 'declined') return;
+                if (invite.status === 'declined') continue;
 
                 const votes = invite.votes || [];
                 let newStatus = votes.includes(winnerId) ? 'going' : 'pending';
@@ -939,15 +1035,15 @@ exports.resolveExpiredVibeChecks = onSchedule({
                     newStatus = 'going';
                 }
 
-                batch.update(inviteDoc.ref, { status: newStatus });
-            });
+                await batch.update(inviteDoc.ref, { status: newStatus });
+            }
             
             logger.log(`Vibe Check ${eventId} resolved with winner: ${winnerOpt.title}`);
             resolveCount++;
 
         } else if (winningIds.length > 1) {
             // It's a Tie! 
-            batch.update(doc.ref, {
+            await batch.update(doc.ref, {
                 isTieBreakerNeeded: true,
                 lastUpdatedAt: admin.firestore.FieldValue.serverTimestamp()
             });
@@ -1010,7 +1106,6 @@ exports.resolveExpiredVibeChecks = onSchedule({
 
 // --- 9. THE GAME MASTER: Award Points & Send Notification ---
 exports.awardLootDrops = onSchedule("every 15 minutes", async (event) => {
-    const db = admin.firestore();
     const now = admin.firestore.Timestamp.now();
 
     try {
@@ -1022,106 +1117,113 @@ exports.awardLootDrops = onSchedule("every 15 minutes", async (event) => {
             .get();
 
         if (eventsSnapshot.empty) {
-            console.log("No completed events waiting for loot drops.");
+            logger.log("No completed events waiting for loot drops.");
             return;
         }
 
-        console.log(`Processing ${eventsSnapshot.size} ended events...`);
+        logger.log(`Processing ${eventsSnapshot.size} ended events...`);
 
-        // Process each event
+        // Process each event with per-event error isolation and atomic transaction
         for (const eventDoc of eventsSnapshot.docs) {
             const eventId = eventDoc.id;
             const eventData = eventDoc.data();
             const hostId = eventData.hostId;
-            const coHostId = eventData.coHostId; // Extract co-host if one exists
+            const coHostId = eventData.coHostId;
 
-            // Prevent processing if there's no host
             if (!hostId) continue;
 
-            // 2. THE CALCULATION
-            // Count how many people officially went (including the host)
-            const invitesSnapshot = await db.collection("events").doc(eventId)
-                .collection("invitations")
-                .where("status", "==", "going")
-                .get();
+            try {
+                // 2. THE CALCULATION
+                const invitesSnapshot = await db.collection("events").doc(eventId)
+                    .collection("invitations")
+                    .where("status", "==", "going")
+                    .get();
 
-            const manaEarned = invitesSnapshot.size; // 1 Mana per attendee
-            const hpEarned = 1; // 1 HP per successful hangout
-            const coHostHpEarned = 1; // 1 HP for helping, 0 Mana
+                const manaEarned = invitesSnapshot.size; // 1 Mana per attendee
+                const hpEarned = 1; // 1 HP per successful hangout
+                const coHostHpEarned = 1; // 1 HP for helping, 0 Mana
 
-            // 3. THE PAYOUT & THE SEAL (Atomic Batch)
-            // Using a batch guarantees that if the server crashes mid-process, 
-            // you don't accidentally give points without sealing the event!
-            const batch = db.batch();
+                const eventRef = db.collection("events").doc(eventId);
+                const hostRef = db.collection("users").doc(hostId);
+                const coHostRef = coHostId ? db.collection("users").doc(coHostId) : null;
 
-            // Payout Main Host
-            const hostRef = db.collection("users").doc(hostId);
-            batch.update(hostRef, {
-                hp: admin.firestore.FieldValue.increment(hpEarned),
-                mana: admin.firestore.FieldValue.increment(manaEarned)
-            });
+                // 3. THE PAYOUT & THE SEAL (Idempotent Transaction)
+                const txResult = await db.runTransaction(async (tx) => {
+                    const freshEvent = await tx.get(eventRef);
+                    if (!freshEvent.exists || freshEvent.data()?.pointsAwarded === true) {
+                        return { awarded: false, hostData: null, coHostData: null };
+                    }
 
-            // Payout Co-Host (if they exist)
-            if (coHostId) {
-                const coHostRef = db.collection("users").doc(coHostId);
-                batch.update(coHostRef, {
-                    hp: admin.firestore.FieldValue.increment(coHostHpEarned)
-                });
-            }
+                    const hostSnap = await tx.get(hostRef);
+                    const coHostSnap = coHostRef ? await tx.get(coHostRef) : null;
 
-            // Seal the Event
-            const eventRef = db.collection("events").doc(eventId);
-            batch.update(eventRef, {
-                pointsAwarded: true, // THE SEAL
-                isPast: true         // DATABASE INTEGRITY
-            });
+                    if (hostSnap.exists) {
+                        tx.update(hostRef, {
+                            hp: admin.firestore.FieldValue.increment(hpEarned),
+                            mana: admin.firestore.FieldValue.increment(manaEarned),
+                        });
+                    }
 
-            await batch.commit();
-            console.log(`Awarded ${hpEarned} HP and ${manaEarned} Mana to Host ${hostId}.`);
-            if (coHostId) {
-                console.log(`Awarded ${coHostHpEarned} HP to Co-Captain ${coHostId}.`);
-            }
+                    if (coHostRef && coHostSnap && coHostSnap.exists) {
+                        tx.update(coHostRef, {
+                            hp: admin.firestore.FieldValue.increment(coHostHpEarned),
+                        });
+                    }
 
-            // 4. THE NOTIFICATIONS
-            // Notify Main Host
-            const hostDoc = await hostRef.get();
-            if (hostDoc.exists) {
-                const hostInfo = hostDoc.data();
-                const notificationSettings = hostInfo.notificationSettings || {};
-                const hostTokens = getUserTokens(hostInfo); 
+                    tx.update(eventRef, {
+                        pointsAwarded: true, // THE SEAL
+                        isPast: true,        // DATABASE INTEGRITY
+                    });
 
-                if (notificationSettings.points !== false && hostTokens.length > 0) {
-                    const hostPayload = {
-                        notification: {
-                            title: "Loot Drop! 📦",
-                            body: `Congratulations! "${eventData.title}" earned you ${hpEarned} HP and ${manaEarned} Mana!`,
-                        },
-                        data: {
-                            type: "points",
-                            eventId: eventId
-                        },
-                        android: {
-                            priority: "high",
-                            notification: { channelId: "high_importance_channel" }
-                        },
-                        apns: {
-                            payload: { aps: { sound: "default" } }
-                        },
-                        webpush: createWebPushConfig("Loot Drop! 📦", `Congratulations! "${eventData.title}" earned you ${hpEarned} HP and ${manaEarned} Mana!`, eventId, "points")
+                    return {
+                        awarded: true,
+                        hostData: hostSnap.exists ? hostSnap.data() : null,
+                        coHostData: coHostSnap && coHostSnap.exists ? coHostSnap.data() : null,
                     };
+                });
 
-                    await sendMulticastToTokens(hostTokens, hostPayload);
-                    console.log(`Push sent to host of ${eventId}.`);
+                if (!txResult.awarded) continue;
+
+                logger.log(`Awarded ${hpEarned} HP and ${manaEarned} Mana to Host ${hostId} for ${eventId}.`);
+                if (coHostId && txResult.coHostData) {
+                    logger.log(`Awarded ${coHostHpEarned} HP to Co-Captain ${coHostId} for ${eventId}.`);
                 }
-            }
 
-            // Notify Co-Host
-            if (coHostId) {
-                const coHostDoc = await db.collection("users").doc(coHostId).get();
-                if (coHostDoc.exists) {
-                    const coHostInfo = coHostDoc.data();
+                // 4. THE NOTIFICATIONS
+                if (txResult.hostData) {
+                    const hostInfo = txResult.hostData;
+                    const notificationSettings = hostInfo.notificationSettings || {};
+                    const hostTokens = getUserTokens(hostInfo);
+
+                    if (notificationSettings.points !== false && hostTokens.length > 0) {
+                        const hostPayload = {
+                            notification: {
+                                title: "Loot Drop! 📦",
+                                body: `Congratulations! "${eventData.title}" earned you ${hpEarned} HP and ${manaEarned} Mana!`,
+                            },
+                            data: {
+                                type: "points",
+                                eventId: eventId,
+                            },
+                            android: {
+                                priority: "high",
+                                notification: { channelId: "high_importance_channel" },
+                            },
+                            apns: {
+                                payload: { aps: { sound: "default" } },
+                            },
+                            webpush: createWebPushConfig("Loot Drop! 📦", `Congratulations! "${eventData.title}" earned you ${hpEarned} HP and ${manaEarned} Mana!`, eventId, "points"),
+                        };
+
+                        await sendMulticastToTokens(hostTokens, hostPayload);
+                        logger.log(`Push sent to host of ${eventId}.`);
+                    }
+                }
+
+                if (coHostId && txResult.coHostData) {
+                    const coHostInfo = txResult.coHostData;
                     const notificationSettings = coHostInfo.notificationSettings || {};
-                    const coHostTokens = getUserTokens(coHostInfo); 
+                    const coHostTokens = getUserTokens(coHostInfo);
 
                     if (notificationSettings.points !== false && coHostTokens.length > 0) {
                         const coHostPayload = {
@@ -1131,26 +1233,28 @@ exports.awardLootDrops = onSchedule("every 15 minutes", async (event) => {
                             },
                             data: {
                                 type: "points",
-                                eventId: eventId
+                                eventId: eventId,
                             },
                             android: {
                                 priority: "high",
-                                notification: { channelId: "high_importance_channel" }
+                                notification: { channelId: "high_importance_channel" },
                             },
                             apns: {
-                                payload: { aps: { sound: "default" } }
+                                payload: { aps: { sound: "default" } },
                             },
-                            webpush: createWebPushConfig("Loot Drop! 📦", `Thanks for the assist! "${eventData.title}" earned you ${coHostHpEarned} HP!`, eventId, "points")
+                            webpush: createWebPushConfig("Loot Drop! 📦", `Thanks for the assist! "${eventData.title}" earned you ${coHostHpEarned} HP!`, eventId, "points"),
                         };
 
                         await sendMulticastToTokens(coHostTokens, coHostPayload);
-                        console.log(`Push sent to co-host of ${eventId}.`);
+                        logger.log(`Push sent to co-host of ${eventId}.`);
                     }
                 }
+            } catch (eventErr) {
+                logger.error(`Failed processing loot drop for event ${eventId}:`, eventErr);
             }
         }
     } catch (error) {
-        console.error("Critical error in awardLootDrops:", error);
+        logger.error("Critical error in awardLootDrops:", error);
     }
 });
 

@@ -17,11 +17,16 @@ class BadgeService extends ChangeNotifier {
   int get badgeCount => _badgeCount;
 
   /// Sets the badge count across Web and Native Mobile platforms.
-  Future<void> setBadge(int count) async {
+  /// Pass [force] = `true` to ensure platform badge-clear APIs run even when
+  /// Dart's in-memory count is already 0 (e.g., cold start after background push).
+  Future<void> setBadge(int count, {bool force = false}) async {
     final int newCount = count < 0 ? 0 : count;
-    if (_badgeCount == newCount) return;
+    final bool changed = _badgeCount != newCount;
+    if (!changed && !force) return;
     _badgeCount = newCount;
-    notifyListeners();
+    if (changed) {
+      notifyListeners();
+    }
 
     if (kIsWeb) {
       setWebBadge(_badgeCount);
@@ -52,13 +57,6 @@ class BadgeService extends ChangeNotifier {
 
   /// Clears the badge counter back to zero and cancels active mobile notifications.
   Future<void> clearBadge() async {
-    await setBadge(0);
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      try {
-        await _androidChannel.invokeMethod('cancelAllNotifications');
-      } catch (e) {
-        debugPrint('BadgeService android cancelAllNotifications error: $e');
-      }
-    }
+    await setBadge(0, force: true);
   }
 }

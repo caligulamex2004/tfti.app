@@ -90,10 +90,24 @@ void main() {
 
     test('does not falsely match emails, decimals, abbreviations, or typos', () {
       const text =
-          'Email alice@example.com or joe.co@gmail.com at 2.5pm (v1.2, e.g. Dr.Smith). Join the party.Live music at 8.';
+          'Email alice@example.com or joe.co@gmail.com or my.app.test@gmail.com or john.co.uk@gmail.com at 2.5pm (v1.2, e.g. Dr.Smith). Join the party.Live music at 8. On my way.to the spot, text.me when you go.in!';
       final segments = LinkUtils.parseTextSegments(text);
       expect(segments.where((s) => s.isLink), isEmpty);
       expect(segments.map((s) => s.text).join(), text);
+    });
+
+    test('normalizeUri rejects non-HTTP schemes, userinfo spoofing, and invalid ports', () {
+      expect(LinkUtils.normalizeUri('tel:12345'), isNull);
+      expect(LinkUtils.normalizeUri('mailto:alice@example.com'), isNull);
+      expect(LinkUtils.normalizeUri('javascript:alert(1)'), isNull);
+      expect(LinkUtils.normalizeUri('file:///etc/passwd'), isNull);
+      expect(LinkUtils.normalizeUri('https://tfti-app.web.app@evil.com'), isNull);
+      expect(LinkUtils.normalizeUri('https://example.com:99999'), isNull);
+      expect(LinkUtils.normalizeUri('localhost'), isNull);
+      expect(
+        LinkUtils.normalizeUri('https://tfti-app.web.app:443/events'),
+        Uri.parse('https://tfti-app.web.app:443/events'),
+      );
     });
   });
 
@@ -166,6 +180,32 @@ void main() {
       expect(result, isFalse);
       expect(toasts, hasLength(1));
       expect(toasts.first.type, AppToastType.error);
+    });
+
+    test('rejects non-http(s) URIs before invoking platform launcher', () async {
+      final toasts = <AppToastMessage>[];
+      final sub = AppToast.onToast.listen(toasts.add);
+      addTearDown(sub.cancel);
+
+      bool called = false;
+      for (final badUri in [
+        Uri.parse('javascript:alert(1)'),
+        Uri.parse('tel:+15551234567'),
+        Uri.parse('file:///tmp/secret'),
+        Uri.parse('https://trusted.com@evil.com/path'),
+      ]) {
+        final ok = await LinkUtils.launchExternalUrl(
+          badUri,
+          launcher: (u, {mode = LaunchMode.platformDefault}) async {
+            called = true;
+            return true;
+          },
+        );
+        expect(ok, isFalse);
+      }
+      expect(called, isFalse);
+      await Future<void>.delayed(Duration.zero);
+      expect(toasts.length, 4);
     });
   });
 }

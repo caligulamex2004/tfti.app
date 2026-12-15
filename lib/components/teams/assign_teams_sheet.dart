@@ -190,6 +190,7 @@ class _AssignTeamsSheetState extends State<AssignTeamsSheet> {
 
   String get _subtitleText {
     if (_isLoading) return "Loading teams...";
+    if (_loadError != null) return "Could not load teams";
     if (_teams.isEmpty) return "Create a team to group your squad";
     if (_selectedIds.isEmpty) return "Not in any teams yet";
     if (_selectedIds.length == 1) {
@@ -428,49 +429,56 @@ class _AssignTeamsSheetState extends State<AssignTeamsSheet> {
                 child: CircularProgressIndicator(),
               )
             else if (_loadError != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 40,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.error_outline,
-                      size: 40,
-                      color: isDark ? Colors.grey.shade500 : Colors.grey.shade400,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      _loadError!,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: isDark
-                            ? Colors.grey.shade400
-                            : Colors.grey.shade600,
-                        fontWeight: FontWeight.w600,
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 40,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.error_outline,
+                        size: 40,
+                        color:
+                            isDark ? Colors.grey.shade500 : Colors.grey.shade400,
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    TextButton(
-                      onPressed: () {
-                        setState(() {
-                          _isLoading = true;
-                          _loadError = null;
-                        });
-                        _loadTeamsAndMembership();
-                      },
-                      child: const Text(
-                        "Retry",
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                      const SizedBox(height: 12),
+                      Text(
+                        _loadError!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: isDark
+                              ? Colors.grey.shade400
+                              : Colors.grey.shade600,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 16),
+                      TextButton(
+                        onPressed: () {
+                          setState(() {
+                            _isLoading = true;
+                            _loadError = null;
+                          });
+                          _loadTeamsAndMembership();
+                        },
+                        child: const Text(
+                          "Retry",
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               )
             else if (_teams.isEmpty)
-              _buildEmptyState(isDark, primaryColor)
+              Flexible(
+                child: SingleChildScrollView(
+                  child: _buildEmptyState(isDark, primaryColor),
+                ),
+              )
             else ...[
               Flexible(
                 child: ListView.separated(
@@ -614,7 +622,12 @@ class _AssignTeamsSheetState extends State<AssignTeamsSheet> {
     required bool isDark,
     required Color primaryColor,
   }) {
-    return AnimatedContainer(
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label:
+          '${team.name}, ${isSelected ? 'selected' : 'not selected'}',
+      child: AnimatedContainer(
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOut,
       decoration: BoxDecoration(
@@ -708,6 +721,7 @@ class _AssignTeamsSheetState extends State<AssignTeamsSheet> {
           ),
         ),
       ),
+    ),
     );
   }
 }

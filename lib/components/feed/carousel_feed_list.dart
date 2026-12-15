@@ -18,21 +18,13 @@ class CarouselFeedList extends StatefulWidget {
 
 class _CarouselFeedListState extends State<CarouselFeedList> {
   late PageController _pageController;
-  double _currentPage = 0.0;
 
   @override
   void initState() {
     super.initState();
-    // Use the provided viewportFraction
+    // Use the provided viewportFraction; AnimatedBuilder listens directly to
+    // _pageController so we avoid 60fps PageView-wide setState rebuilds.
     _pageController = PageController(viewportFraction: widget.viewportFraction);
-    _pageController.addListener(() {
-      if (_pageController.hasClients &&
-          _pageController.position.hasContentDimensions) {
-        setState(() {
-          _currentPage = _pageController.page ?? 0.0;
-        });
-      }
-    });
   }
 
   @override
@@ -52,10 +44,10 @@ class _CarouselFeedListState extends State<CarouselFeedList> {
         return AnimatedBuilder(
           animation: _pageController,
           builder: (context, child) {
-            double page = _currentPage;
+            double page = 0.0;
             if (_pageController.hasClients &&
                 _pageController.position.hasContentDimensions) {
-              page = _pageController.page ?? _currentPage;
+              page = _pageController.page ?? 0.0;
             }
             final double difference = (page - index).abs();
 

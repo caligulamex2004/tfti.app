@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:tftiapp/models/team_model.dart';
+import 'package:tftiapp/utils/batch_writer.dart';
 import 'package:tftiapp/utils/event_service.dart';
 
 class TeamService {
@@ -58,7 +59,7 @@ class TeamService {
     required String uid,
     required String circleId,
   }) async {
-    final batch = _firestore.batch();
+    final batch = ChunkedBatchWriter(firestore: _firestore);
 
     // 1. Delete the circle doc
     final circleRef = _firestore
@@ -66,7 +67,7 @@ class TeamService {
         .doc(uid)
         .collection('circles')
         .doc(circleId);
-    batch.delete(circleRef);
+    await batch.delete(circleRef);
 
     // 2. Query friends that belong to this circle
     final friendsQuery = await _firestore
@@ -77,7 +78,7 @@ class TeamService {
         .get();
 
     for (var doc in friendsQuery.docs) {
-      batch.update(doc.reference, {
+      await batch.update(doc.reference, {
         'circles': FieldValue.arrayRemove([circleId]),
       });
     }
