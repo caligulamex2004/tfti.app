@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter_contacts/flutter_contacts.dart';
@@ -198,28 +199,31 @@ class _SquadPageState extends State<SquadPage> {
       final List<String> allPhones = cache.keys.toList();
       final List<Map<String, dynamic>> matches = [];
 
-      for (int i = 0; i < allPhones.length && matches.length < 15; i += 30) {
-        final end = (i + 30 < allPhones.length) ? i + 30 : allPhones.length;
-        final chunk = allPhones.sublist(i, end);
+      final callable = FirebaseFunctions.instance.httpsCallable(
+        'matchContactPhones',
+      );
+      final result = await callable.call(<String, dynamic>{
+        'phoneNumbers': allPhones,
+        'excludeUids': _myFriendUids.toList(),
+        'limit': 15,
+      });
 
-        final snap = await FirebaseFirestore.instance
-            .collection('users')
-            .where('phoneNumber', whereIn: chunk)
-            .get(const GetOptions(source: Source.server));
+      final rawMatches = result.data is Map
+          ? ((result.data as Map)['matches'] as List? ?? const [])
+          : const [];
 
-        for (final doc in snap.docs) {
-          final data = doc.data();
-          final uid = doc.id;
-          final phone = data['phoneNumber'] as String?;
-
-          if (uid != user.uid && !_myFriendUids.contains(uid)) {
-            data['uid'] = uid;
-            if (phone != null && cache.containsKey(phone)) {
-              data['contactName'] = cache[phone];
-            }
-            matches.add(data);
-          }
+      for (final raw in rawMatches) {
+        if (raw is! Map) continue;
+        final data = Map<String, dynamic>.from(raw);
+        final uid = data['uid'] as String?;
+        final phone = data['phoneNumber'] as String?;
+        if (uid == null || uid == user.uid || _myFriendUids.contains(uid)) {
+          continue;
         }
+        if (phone != null && cache.containsKey(phone)) {
+          data['contactName'] = cache[phone];
+        }
+        matches.add(data);
       }
 
       if (!mounted) return;
@@ -326,28 +330,43 @@ class _SquadPageState extends State<SquadPage> {
       Set<String> allTftiPhones = {};
 
       if (allPhones.isNotEmpty) {
-        for (int i = 0; i < allPhones.length; i += 30) {
-          int end = (i + 30 < allPhones.length) ? i + 30 : allPhones.length;
-          List<String> chunk = allPhones.sublist(i, end);
+        final callable = FirebaseFunctions.instance.httpsCallable(
+          'matchContactPhones',
+        );
+        final result = await callable.call(<String, dynamic>{
+          'phoneNumbers': allPhones,
+          'excludeUids': myFriendUids.toList(),
+          'limit': 500,
+        });
 
-          final snap = await FirebaseFirestore.instance
-              .collection('users')
-              .where('phoneNumber', whereIn: chunk)
-              .get(const GetOptions(source: Source.server));
-          for (var doc in snap.docs) {
-            final data = doc.data();
-            final uid = doc.id;
-            final phone = data['phoneNumber'] as String;
-            allTftiPhones.add(phone);
-            if (uid != myUid && !myFriendUids.contains(uid)) {
-              data['uid'] = uid;
+        if (result.data is Map) {
+          final map = result.data as Map;
+          final rawMatchedPhones = map['matchedPhones'] as List? ?? const [];
+          for (final p in rawMatchedPhones) {
+            if (p is String && p.isNotEmpty) {
+              allTftiPhones.add(p);
+            }
+          }
+
+          final rawMatches = map['matches'] as List? ?? const [];
+          for (final raw in rawMatches) {
+            if (raw is! Map) continue;
+            final data = Map<String, dynamic>.from(raw);
+            final uid = data['uid'] as String?;
+            final phone = data['phoneNumber'] as String?;
+            if (uid == null || uid == myUid || myFriendUids.contains(uid)) {
+              continue;
+            }
+            if (phone != null && phone.isNotEmpty) {
+              allTftiPhones.add(phone);
               final contact = phoneToContact[phone];
               final contactDisplayName = contact?.displayName?.trim();
-              if (contactDisplayName != null && contactDisplayName.isNotEmpty) {
+              if (contactDisplayName != null &&
+                  contactDisplayName.isNotEmpty) {
                 data['contactName'] = contactDisplayName;
               }
-              onTfti.add(data);
             }
+            onTfti.add(data);
           }
         }
       }

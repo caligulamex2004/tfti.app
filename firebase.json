@@ -37,12 +37,18 @@
                 ".git",
                 "firebase-debug.log",
                 "firebase-debug.*.log",
-                "*.local"
+                "*.local",
+                "test",
+                "*.test.js"
             ]
         }
     ],
     "firestore": {
-        "rules": "firestore.rules"
+        "rules": "firestore.rules",
+        "indexes": "firestore.indexes.json"
+    },
+    "storage": {
+        "rules": "storage.rules"
     },
     "hosting": {
         "public": "build/web",
@@ -65,6 +71,18 @@
                     {
                         "key": "Cache-Control",
                         "value": "no-cache, no-store, must-revalidate"
+                    },
+                    {
+                        "key": "X-Content-Type-Options",
+                        "value": "nosniff"
+                    },
+                    {
+                        "key": "X-Frame-Options",
+                        "value": "DENY"
+                    },
+                    {
+                        "key": "Referrer-Policy",
+                        "value": "strict-origin-when-cross-origin"
                     }
                 ]
             },

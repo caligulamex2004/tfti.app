@@ -14,7 +14,6 @@ class _PlaceDetailsCacheEntry {
 
 class PlaceService {
   static final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  static const String _apiKey = String.fromEnvironment('PLACES_API_KEY');
   static const int _maxDetailsCacheEntries = 40;
   static const Duration _detailsCacheTtl = Duration(minutes: 20);
 
@@ -208,7 +207,6 @@ class PlaceService {
       if (sessionToken != null && sessionToken.isNotEmpty)
         'sessionToken': sessionToken,
       'isDark': isDark,
-      if (_apiKey.isNotEmpty) 'apiKey': _apiKey,
     };
 
     HttpsCallableResult<dynamic> result;

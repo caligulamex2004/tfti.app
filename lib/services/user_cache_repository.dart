@@ -115,7 +115,8 @@ class UserCacheRepository {
 
     final toFetch = toFetchSet.toList(growable: false);
 
-    // Chunk into batches of up to 30 for Firestore whereIn queries
+    // Fetch in bounded parallel batches using direct document gets (uses `allow get`
+    // rather than `allow list`, compatible with strict `/users` list lockdown).
     for (int i = 0; i < toFetch.length; i += _firestoreBatchLimit) {
       final end = (i + _firestoreBatchLimit < toFetch.length)
           ? i + _firestoreBatchLimit
@@ -123,12 +124,14 @@ class UserCacheRepository {
       final chunk = toFetch.sublist(i, end);
 
       try {
-        final querySnap = await FirebaseFirestore.instance
-            .collection('users')
-            .where(FieldPath.documentId, whereIn: chunk)
-            .get();
+        final docs = await Future.wait(
+          chunk.map(
+            (id) => FirebaseFirestore.instance.collection('users').doc(id).get(),
+          ),
+        );
 
-        for (final doc in querySnap.docs) {
+        for (final doc in docs) {
+          if (!doc.exists) continue;
           final profile = UserProfile.fromFirestore(doc);
           _touchUserCache(doc.id, _CachedEntry(profile));
           result[doc.id] = profile;
@@ -175,12 +178,21 @@ class UserCacheRepository {
       final chunk = toFetch.sublist(i, end);
 
       try {
-        final querySnap = await FirebaseFirestore.instance
-            .collection('events')
-            .where(FieldPath.documentId, whereIn: chunk)
-            .get();
+        final docs = await Future.wait(
+          chunk.map(
+            (id) => FirebaseFirestore.instance
+                .collection('events')
+                .doc(id)
+                .get()
+                .then<DocumentSnapshot<Map<String, dynamic>>?>(
+                  (snap) => snap,
+                  onError: (_) => null,
+                ),
+          ),
+        );
 
-        for (final doc in querySnap.docs) {
+        for (final doc in docs) {
+          if (doc == null || !doc.exists) continue;
           final event = Event.fromFirestore(doc);
           _touchEventCache(doc.id, _CachedEntry(event));
           result[doc.id] = event;

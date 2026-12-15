@@ -94,8 +94,6 @@ class _PlacesSearchPageState extends State<PlacesSearchPage> {
   String? _error;
   int _requestSeq = 0;
 
-  static const String _apiKey = String.fromEnvironment('PLACES_API_KEY');
-
   @override
   void initState() {
     super.initState();
@@ -268,7 +266,6 @@ class _PlacesSearchPageState extends State<PlacesSearchPage> {
       final result = await _callFunctionWithRetry('placesAutocomplete', {
         'input': trimmed,
         'sessionToken': _sessionToken ?? '',
-        if (_apiKey.isNotEmpty) 'apiKey': _apiKey,
         if (_fallbackLocation != null) 'fallbackLocation': _fallbackLocation,
       });
 
@@ -365,7 +362,6 @@ class _PlacesSearchPageState extends State<PlacesSearchPage> {
 
       final result = await _callFunctionWithRetry('placesTextSearch', {
         'query': trimmed,
-        if (_apiKey.isNotEmpty) 'apiKey': _apiKey,
         if (_fallbackLocation != null) 'fallbackLocation': _fallbackLocation,
       });
 

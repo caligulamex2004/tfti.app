@@ -11,6 +11,16 @@ const {
     buildPersonNotificationPayload,
     fetchDocsByRefs,
 } = require("./rsvp_handlers");
+const {
+    createRateLimiter,
+    createChunkedBatch,
+    validatePlacesQuery,
+    isValidLatLng,
+    handleCheckPhoneExists,
+    handleLookupUserByPhone,
+    handleMatchContactPhones,
+    handleDeleteMyAccount,
+} = require("./security_handlers");
 
 /**
  * Zero-RAM on-disk binary search over geoip-lite's data file.
@@ -101,52 +111,22 @@ function lookupIpLowMem(ipStr) {
 admin.initializeApp();
 const db = admin.firestore();
 
-const MAX_BATCH_OPS = 450;
 const MAX_FCM_MULTICAST_TOKENS = 500;
 
-/**
- * Wraps Firestore WriteBatch so large sweeps automatically flush before
- * hitting Firestore's 500-operation per-batch limit.
- */
-function createChunkedBatch(firestoreDb, maxOps = MAX_BATCH_OPS) {
-    let batch = firestoreDb.batch();
-    let pending = 0;
+// In-memory rate limiters (per IP for unauthenticated phone check; per UID for authenticated callables)
+const phoneCheckLimiter = createRateLimiter({maxRequests: 15, windowMs: 60 * 1000});
+const phoneLookupLimiter = createRateLimiter({maxRequests: 25, windowMs: 60 * 1000});
+const contactMatchLimiter = createRateLimiter({maxRequests: 10, windowMs: 60 * 1000});
+const placesAutocompleteLimiter = createRateLimiter({maxRequests: 60, windowMs: 60 * 1000});
+const placesTextSearchLimiter = createRateLimiter({maxRequests: 30, windowMs: 60 * 1000});
+const placeDetailsLimiter = createRateLimiter({maxRequests: 30, windowMs: 60 * 1000});
 
-    async function flushIfNeeded() {
-        if (pending >= maxOps) {
-            await batch.commit();
-            batch = firestoreDb.batch();
-            pending = 0;
-        }
+function extractClientIp(request) {
+    const rawForwarded = request.rawRequest?.headers?.["x-forwarded-for"];
+    if (typeof rawForwarded === "string" && rawForwarded.trim().length > 0) {
+        return rawForwarded.split(",")[0].trim();
     }
-
-    return {
-        async set(ref, data, options) {
-            if (options) {
-                batch.set(ref, data, options);
-            } else {
-                batch.set(ref, data);
-            }
-            pending++;
-            await flushIfNeeded();
-        },
-        async update(ref, data) {
-            batch.update(ref, data);
-            pending++;
-            await flushIfNeeded();
-        },
-        async delete(ref) {
-            batch.delete(ref);
-            pending++;
-            await flushIfNeeded();
-        },
-        async commit() {
-            if (pending === 0) return;
-            await batch.commit();
-            batch = firestoreDb.batch();
-            pending = 0;
-        },
-    };
+    return request.rawRequest?.ip || "unknown";
 }
 
 // --- NOTIFICATION HELPERS (Multi-Device & Web Push) ---
@@ -1275,12 +1255,12 @@ function resolveLocationAnchor(request) {
     if (fallback && typeof fallback === "object") {
         const fLat = parseFloat(fallback.lat ?? fallback.latitude);
         const fLng = parseFloat(fallback.lng ?? fallback.longitude);
-        if (!isNaN(fLat) && !isNaN(fLng)) {
+        if (isValidLatLng(fLat, fLng)) {
             lat = fLat;
             lng = fLng;
         }
         if (typeof fallback.country === "string" && fallback.country.trim().length > 0) {
-            countryCode = fallback.country.trim();
+            countryCode = fallback.country.trim().slice(0, 4);
         }
     }
 
@@ -1389,17 +1369,27 @@ exports.placesAutocomplete = onCall(
             );
         }
 
-        const input = request.data?.input;
-        const sessionToken = request.data?.sessionToken || "";
+        const rate = placesAutocompleteLimiter.check(request.auth.uid);
+        if (!rate.allowed) {
+            throw new HttpsError(
+                "resource-exhausted",
+                "Too many location searches. Please wait a moment."
+            );
+        }
 
-        if (!input || typeof input !== "string" || input.trim().length === 0) {
+        const input = validatePlacesQuery(request.data?.input);
+        const sessionToken = typeof request.data?.sessionToken === "string"
+            ? request.data.sessionToken.trim().slice(0, 128)
+            : "";
+
+        if (!input) {
             return {
                 status: "OK",
                 predictions: [],
             };
         }
 
-        const apiKey = process.env.PLACES_API_KEY || request.data?.apiKey;
+        const apiKey = process.env.PLACES_API_KEY;
         if (!apiKey) {
             logger.error("PLACES_API_KEY is not configured on Cloud Functions.");
             throw new HttpsError(
@@ -1463,15 +1453,23 @@ exports.placesTextSearch = onCall(
             );
         }
 
-        const query = request.data?.query || request.data?.input;
-        if (!query || typeof query !== "string" || query.trim().length === 0) {
+        const rate = placesTextSearchLimiter.check(request.auth.uid);
+        if (!rate.allowed) {
+            throw new HttpsError(
+                "resource-exhausted",
+                "Too many place searches. Please wait a moment."
+            );
+        }
+
+        const query = validatePlacesQuery(request.data?.query || request.data?.input);
+        if (!query) {
             return {
                 status: "OK",
                 results: [],
             };
         }
 
-        const apiKey = process.env.PLACES_API_KEY || request.data?.apiKey;
+        const apiKey = process.env.PLACES_API_KEY;
         if (!apiKey) {
             logger.error("PLACES_API_KEY is not configured on Cloud Functions.");
             throw new HttpsError(
@@ -1559,7 +1557,15 @@ exports.placeDetails = onCall(
             );
         }
 
-        const apiKey = process.env.PLACES_API_KEY || request.data?.apiKey;
+        const rate = placeDetailsLimiter.check(request.auth.uid);
+        if (!rate.allowed) {
+            throw new HttpsError(
+                "resource-exhausted",
+                "Too many place detail requests. Please wait a moment."
+            );
+        }
+
+        const apiKey = process.env.PLACES_API_KEY;
         if (!apiKey) {
             logger.error("PLACES_API_KEY is not configured on Cloud Functions.");
             throw new HttpsError(
@@ -1568,9 +1574,13 @@ exports.placeDetails = onCall(
             );
         }
 
-        let placeId = typeof request.data?.placeId === "string" ? request.data.placeId.trim() : "";
-        const queryFallback = typeof request.data?.query === "string" ? request.data.query.trim() : "";
-        const sessionToken = typeof request.data?.sessionToken === "string" ? request.data.sessionToken.trim() : "";
+        let placeId = typeof request.data?.placeId === "string"
+            ? request.data.placeId.trim().slice(0, 200)
+            : "";
+        const queryFallback = validatePlacesQuery(request.data?.query);
+        const sessionToken = typeof request.data?.sessionToken === "string"
+            ? request.data.sessionToken.trim().slice(0, 128)
+            : "";
         const isDark = Boolean(request.data?.isDark);
 
         try {
@@ -1682,6 +1692,145 @@ exports.placeDetails = onCall(
             if (error instanceof HttpsError) throw error;
             logger.error("Exception in placeDetails proxy:", error);
             throw new HttpsError("internal", "Network error communicating with Google Places.");
+        }
+    }
+);
+
+
+/**
+ * Callable Cloud Function: checkPhoneExists
+ * Unauthenticated pre-flight check during login/signup so clients no longer need
+ * unauthenticated `list` access on `/users`. Rate-limited per client IP and
+ * returns only `{ exists: boolean }` (never UID or profile fields).
+ */
+exports.checkPhoneExists = onCall(
+    {
+        cors: true,
+        enforceAppCheck: false,
+    },
+    async (request) => {
+        try {
+            return await handleCheckPhoneExists({
+                db,
+                phoneNumber: request.data?.phoneNumber,
+                clientKey: extractClientIp(request),
+                rateLimiter: phoneCheckLimiter,
+            });
+        } catch (error) {
+            if (error?.code === "resource-exhausted") {
+                throw new HttpsError("resource-exhausted", error.message);
+            }
+            logger.error("Error in checkPhoneExists:", error);
+            throw new HttpsError("internal", "Could not verify phone number.");
+        }
+    }
+);
+
+/**
+ * Callable Cloud Function: lookupUserByPhone
+ * Authenticated phone lookup for manual Squad Requests, enforcing server-side
+ * `isSearchableByPhone` and `blockedUids` privacy controls.
+ */
+exports.lookupUserByPhone = onCall(
+    {
+        cors: true,
+        enforceAppCheck: false,
+    },
+    async (request) => {
+        if (!request.auth) {
+            throw new HttpsError(
+                "unauthenticated",
+                "Authentication is required to search by phone."
+            );
+        }
+
+        try {
+            return await handleLookupUserByPhone({
+                db,
+                callerUid: request.auth.uid,
+                phoneNumber: request.data?.phoneNumber,
+                rateLimiter: phoneLookupLimiter,
+            });
+        } catch (error) {
+            if (error?.code === "resource-exhausted") {
+                throw new HttpsError("resource-exhausted", error.message);
+            }
+            logger.error("Error in lookupUserByPhone:", error);
+            throw new HttpsError("internal", "Could not search phone number.");
+        }
+    }
+);
+
+/**
+ * Callable Cloud Function: matchContactPhones
+ * Matches device address book phone numbers against registered TFTI users
+ * server-side, returning only safe public profile fields.
+ */
+exports.matchContactPhones = onCall(
+    {
+        cors: true,
+        enforceAppCheck: false,
+    },
+    async (request) => {
+        if (!request.auth) {
+            throw new HttpsError(
+                "unauthenticated",
+                "Authentication is required to match contacts."
+            );
+        }
+
+        try {
+            return await handleMatchContactPhones({
+                db,
+                callerUid: request.auth.uid,
+                phoneNumbers: request.data?.phoneNumbers,
+                excludeUids: request.data?.excludeUids,
+                limit: request.data?.limit,
+                rateLimiter: contactMatchLimiter,
+            });
+        } catch (error) {
+            if (error?.code === "resource-exhausted") {
+                throw new HttpsError("resource-exhausted", error.message);
+            }
+            logger.error("Error in matchContactPhones:", error);
+            throw new HttpsError("internal", "Could not match contacts.");
+        }
+    }
+);
+
+/**
+ * Callable Cloud Function: deleteMyAccount
+ * Performs full Admin SDK cleanup of user data, subcollections, hosted events,
+ * seasons, invitations, visibleTo membership, roles, Storage files, and Firebase Auth.
+ */
+exports.deleteMyAccount = onCall(
+    {
+        cors: true,
+        enforceAppCheck: false,
+    },
+    async (request) => {
+        if (!request.auth) {
+            throw new HttpsError(
+                "unauthenticated",
+                "Authentication is required to delete your account."
+            );
+        }
+
+        try {
+            return await handleDeleteMyAccount({
+                db,
+                auth: admin.auth(),
+                bucket: admin.storage().bucket(),
+                FieldValue: admin.firestore.FieldValue,
+                uid: request.auth.uid,
+                logger,
+            });
+        } catch (error) {
+            logger.error(`Error in deleteMyAccount for ${request.auth.uid}:`, error);
+            throw new HttpsError(
+                "internal",
+                "Could not complete account deletion. Please try again."
+            );
         }
     }
 );
