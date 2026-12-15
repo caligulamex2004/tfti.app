@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl_phone_field/intl_phone_field.dart';
@@ -171,13 +172,16 @@ class AuthService {
   }
 
   static Future<bool> checkPhoneExists(String phoneNumber) async {
-    final query = await FirebaseFirestore.instance
-        .collection('users')
-        .where('phoneNumber', isEqualTo: phoneNumber)
-        .limit(1)
-        .get();
-
-    return query.docs.isNotEmpty;
+    final callable = FirebaseFunctions.instance.httpsCallable(
+      'checkPhoneExists',
+    );
+    final result = await callable.call(<String, dynamic>{
+      'phoneNumber': phoneNumber,
+    });
+    if (result.data is Map) {
+      return (result.data as Map)['exists'] == true;
+    }
+    return false;
   }
 
   static Future<bool> checkUsernameExists(String username) async {

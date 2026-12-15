@@ -1,10 +1,12 @@
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:tftiapp/models/user_profile.dart';
+import 'place_service.dart';
 import 'user_cache_repository.dart';
 
 class UserService {
@@ -125,6 +127,7 @@ class UserService {
     await _firestore.collection('users').doc(uid).update({
       'avatarUrl': downloadUrl,
     });
+    UserCacheRepository.instance.invalidateUser(uid);
 
     if (_auth.currentUser != null && _auth.currentUser!.uid == uid) {
       await _auth.currentUser!.updatePhotoURL(downloadUrl);
@@ -145,28 +148,26 @@ class UserService {
     await _firestore.collection('users').doc(uid).update({
       'avatarUrl': FieldValue.delete(),
     });
+    UserCacheRepository.instance.invalidateUser(uid);
 
     if (_auth.currentUser != null && _auth.currentUser!.uid == uid) {
       await _auth.currentUser!.updatePhotoURL(null);
     }
   }
 
-  /// Checks if a lowercase username is available for registration
+  /// Checks if a lowercase username is available for registration using the
+  /// canonical `/usernames/{username}` reservation registry.
   static Future<bool> isUsernameAvailable(
     String username, {
     String? currentUid,
   }) async {
-    final clean = username.trim().toLowerCase();
+    final clean = username.trim().toLowerCase().replaceAll(RegExp(r'^@'), '');
     if (clean.isEmpty) return false;
 
-    final query = await _firestore
-        .collection('users')
-        .where('username', isEqualTo: clean)
-        .limit(1)
-        .get();
-
-    if (query.docs.isEmpty) return true;
-    if (currentUid != null && query.docs.first.id == currentUid) return true;
+    final doc = await _firestore.collection('usernames').doc(clean).get();
+    if (!doc.exists) return true;
+    final ownerUid = doc.data()?['uid'] as String?;
+    if (currentUid != null && ownerUid == currentUid) return true;
     return false;
   }
 
@@ -185,110 +186,21 @@ class UserService {
     });
   }
 
-  /// Permanently deletes user data across storage, subcollections, invitations, and Auth
+  /// Permanently deletes user data across storage, subcollections, invitations,
+  /// hosted events/seasons, and Firebase Auth via the server-side `deleteMyAccount`
+  /// Admin SDK callable so deletion is atomic and never leaves half-wiped accounts.
   static Future<void> deleteAccount(User user) async {
-    // 1. Delete avatar from Storage
-    try {
-      final Reference ref = _storage.ref().child('profile_images/${user.uid}/avatar.jpg');
-      await ref.delete();
-    } catch (_) {}
+    final callable = FirebaseFunctions.instance.httpsCallable(
+      'deleteMyAccount',
+    );
+    await callable.call();
 
-    final userDocRef = _firestore.collection('users').doc(user.uid);
-    final userDoc = await userDocRef.get();
-    final String? usernameToFree = userDoc.data()?['username'];
-
-    // 2. Clear subcollections (Friends, Circles, Places)
-    try {
-      final friendsSnap = await userDocRef.collection('friends').get();
-      for (var doc in friendsSnap.docs) {
-        await doc.reference.delete();
-      }
-    } catch (_) {}
+    UserCacheRepository.instance.clear();
+    PlaceService.clearCache();
 
     try {
-      final circlesSnap = await userDocRef.collection('circles').get();
-      for (var doc in circlesSnap.docs) {
-        await doc.reference.delete();
-      }
+      await _auth.signOut();
     } catch (_) {}
-
-    try {
-      final placesSnap = await userDocRef.collection('favorite_places').get();
-      for (var doc in placesSnap.docs) {
-        await doc.reference.delete();
-      }
-    } catch (_) {}
-
-    // 3. Free up username
-    try {
-      if (usernameToFree != null && usernameToFree.isNotEmpty) {
-        await _firestore.collection('usernames').doc(usernameToFree).delete();
-      }
-    } catch (_) {}
-
-    // 4. Delete global invites and collect event IDs
-    List<String> userEventIds = [];
-    try {
-      final invitesSnap = await _firestore
-          .collectionGroup('invitations')
-          .where('uid', isEqualTo: user.uid)
-          .get();
-
-      for (var doc in invitesSnap.docs) {
-        final parentEventId = doc.reference.parent.parent?.id;
-        if (parentEventId != null && !userEventIds.contains(parentEventId)) {
-          userEventIds.add(parentEventId);
-        }
-        await doc.reference.delete();
-      }
-    } catch (_) {}
-
-    // 5. Collect hosted events
-    try {
-      final hostedEventsSnap = await _firestore
-          .collection('events')
-          .where('hostId', isEqualTo: user.uid)
-          .get();
-      for (var doc in hostedEventsSnap.docs) {
-        if (!userEventIds.contains(doc.id)) userEventIds.add(doc.id);
-      }
-    } catch (_) {}
-
-    // 6. Release squad needs roles
-    try {
-      for (String eventId in userEventIds) {
-        final rolesSnap = await _firestore
-            .collection('events')
-            .doc(eventId)
-            .collection('roles')
-            .where('claimedByUid', isEqualTo: user.uid)
-            .get();
-
-        for (var doc in rolesSnap.docs) {
-          await doc.reference.update({
-            'claimedByUid': FieldValue.delete(),
-            'claimedByName': FieldValue.delete(),
-          });
-        }
-      }
-    } catch (_) {}
-
-    // 7. Remove from global friends
-    try {
-      final friendsGlobalSnap = await _firestore
-          .collectionGroup('friends')
-          .where('uid', isEqualTo: user.uid)
-          .get();
-      for (var doc in friendsGlobalSnap.docs) {
-        await doc.reference.delete();
-      }
-    } catch (_) {}
-
-    // 8. Delete user doc
-    await userDocRef.delete();
-
-    // 9. Delete Firebase Auth user
-    await user.delete();
   }
 
   /// Toggle blocked status of a target user

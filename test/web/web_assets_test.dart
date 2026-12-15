@@ -178,9 +178,17 @@ void main() {
         expect(json, isNotEmpty);
 
         final entry = json.first as Map<String, dynamic>;
-        expect(entry['origin'], contains('*'));
+        final origins = List<String>.from(entry['origin'] as List);
+        expect(origins, isNot(contains('*')));
+        expect(origins, contains('https://tfti-app.web.app'));
+        expect(origins, contains('https://tfti-app.firebaseapp.com'));
+        expect(origins, isNot(contains('https://tfti.app')));
         expect(entry['method'], containsAll(['GET', 'HEAD']));
-        expect(entry['responseHeader'], contains('*'));
+        final responseHeaders = List<String>.from(
+          entry['responseHeader'] as List,
+        );
+        expect(responseHeaders, isNot(contains('*')));
+        expect(responseHeaders, contains('Content-Type'));
         expect(entry['maxAgeSeconds'], equals(3600));
       },
     );
@@ -196,6 +204,12 @@ void main() {
 
         expect(json['firestore'], isNotNull);
         expect(json['firestore']['rules'], equals('firestore.rules'));
+        expect(json['firestore']['indexes'], equals('firestore.indexes.json'));
+        expect(File('firestore.indexes.json').existsSync(), isTrue);
+
+        expect(json['storage'], isNotNull);
+        expect(json['storage']['rules'], equals('storage.rules'));
+        expect(File('storage.rules').existsSync(), isTrue);
 
         expect(json['hosting'], isNotNull);
         final hosting = json['hosting'] as Map<String, dynamic>;
@@ -204,13 +218,31 @@ void main() {
         expect(hosting['rewrites'], isNotEmpty);
         expect(hosting['headers'], isNotEmpty);
 
+        // Verify security headers on global Hosting rule
+        final headers = hosting['headers'] as List<dynamic>;
+        final globalRule = headers.firstWhere(
+          (h) => h['source'] == '**',
+          orElse: () => null,
+        );
+        expect(globalRule, isNotNull);
+        final globalHeaderKeys = (globalRule['headers'] as List<dynamic>)
+            .map((h) => h['key'])
+            .toList();
+        expect(
+          globalHeaderKeys,
+          containsAll([
+            'X-Content-Type-Options',
+            'X-Frame-Options',
+            'Referrer-Policy',
+          ]),
+        );
+
         expect(json['flutter'], isNotNull);
         expect(json['flutter']['platforms'], contains('android'));
         expect(json['flutter']['platforms'], contains('ios'));
         expect(json['flutter']['platforms'], contains('dart'));
 
         // Verify firebase-messaging-sw.js cache headers
-        final headers = hosting['headers'] as List<dynamic>;
         final swHeader = headers.firstWhere(
           (h) => h['source'] == '/firebase-messaging-sw.js',
           orElse: () => null,
@@ -240,14 +272,14 @@ void main() {
       expect(content, contains('clients.matchAll'));
     });
 
-    test('secrets.json.example includes FCM_WEB_VAPID_KEY placeholder', () {
+    test('secrets.json.example includes FCM_WEB_VAPID_KEY and excludes PLACES_API_KEY', () {
       final exampleFile = File('secrets.json.example');
       expect(exampleFile.existsSync(), isTrue);
 
       final content = exampleFile.readAsStringSync();
       final Map<String, dynamic> json = jsonDecode(content);
       expect(json, contains('FCM_WEB_VAPID_KEY'));
-      expect(json, contains('PLACES_API_KEY'));
+      expect(json, isNot(contains('PLACES_API_KEY')));
     });
 
     test('Native Android and iOS shortcut icon assets exist', () {

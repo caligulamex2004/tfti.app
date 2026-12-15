@@ -1,0 +1,44 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isValidImageUpload() {
+      return request.resource != null
+        && request.resource.contentType != null
+        && request.resource.contentType.matches('image/.*')
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024;
+    }
+
+    // User profile avatars: authenticated users can view; only owner can upload/delete.
+    match /profile_images/{userId}/{fileName} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated()
+        && request.auth.uid == userId
+        && (request.resource == null || isValidImageUpload());
+    }
+
+    // Event & Season banners: authenticated users can read; authenticated image uploads capped at 10 MB.
+    match /event_banners/{eventOrSeasonId}/{fileName} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated()
+        && (request.resource == null || isValidImageUpload());
+    }
+
+    // Event chat photos: authenticated users can read/upload images capped at 10 MB.
+    match /chat_images/{eventId}/{fileName} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated()
+        && (request.resource == null || isValidImageUpload());
+    }
+
+    // Deny all other storage paths by default.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

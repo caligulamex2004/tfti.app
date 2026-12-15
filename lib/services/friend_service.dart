@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:tftiapp/models/friend_model.dart';
 import 'package:tftiapp/models/squad_request_model.dart';
 import 'package:tftiapp/utils/event_service.dart';
@@ -92,22 +93,6 @@ class FriendService {
     }, SetOptions(merge: true));
   }
 
-  /// Toggle blocked status of a friend
-  static Future<void> toggleBlocked({
-    required String myUid,
-    required String friendUid,
-    required bool isBlocked,
-  }) async {
-    await _firestore
-        .collection('users')
-        .doc(myUid)
-        .collection('friends')
-        .doc(friendUid)
-        .set({
-      'isBlocked': isBlocked,
-    }, SetOptions(merge: true));
-  }
-
   /// Update the circles/teams a friend belongs to
   static Future<void> updateFriendCircles({
     required String myUid,
@@ -136,40 +121,27 @@ class FriendService {
       return doc.data()?['uid'] as String?;
     }
 
-    final query = await _firestore
-        .collection('users')
-        .where('username', isEqualTo: clean)
-        .limit(1)
-        .get();
-
-    if (query.docs.isNotEmpty) {
-      return query.docs.first.id;
-    }
-
     return null;
   }
 
-  /// Find user UID by phone number. Respects user privacy settings:
-  /// returns null if the user has opted out of phone searchability (isSearchableByPhone == false).
+  /// Find user UID by phone number via server-side callable.
+  /// Enforces `isSearchableByPhone` and `blockedUids` on the backend.
   static Future<String?> findUidByPhone(String phoneNumber) async {
     if (phoneNumber.isEmpty) return null;
 
-    final query = await _firestore
-        .collection('users')
-        .where('phoneNumber', isEqualTo: phoneNumber)
-        .limit(1)
-        .get();
+    final callable = FirebaseFunctions.instance.httpsCallable(
+      'lookupUserByPhone',
+    );
+    final result = await callable.call(<String, dynamic>{
+      'phoneNumber': phoneNumber,
+    });
 
-    if (query.docs.isNotEmpty) {
-      final doc = query.docs.first;
-      final data = doc.data();
-      final bool isSearchable = data['isSearchableByPhone'] != false;
-      if (!isSearchable) {
-        return null;
+    if (result.data is Map) {
+      final uid = (result.data as Map)['uid'];
+      if (uid is String && uid.isNotEmpty) {
+        return uid;
       }
-      return doc.id;
     }
-
     return null;
   }
 
@@ -247,36 +219,55 @@ class FriendService {
     }, SetOptions(merge: true));
   }
 
-  /// Accept incoming squad request: adds friends symmetrically and removes request
+  /// Accept incoming squad request atomically: adds friends symmetrically
+  /// and removes the incoming request in a single Firestore batch.
   static Future<void> acceptSquadRequest({
     required String myUid,
     required String requesterUid,
   }) async {
-    final myDoc = await _firestore.collection('users').doc(myUid).get();
-    final requesterDoc = await _firestore.collection('users').doc(requesterUid).get();
+    final docs = await Future.wait([
+      _firestore.collection('users').doc(myUid).get(),
+      _firestore.collection('users').doc(requesterUid).get(),
+    ]);
 
-    final myPhone = myDoc.data()?['phoneNumber'] ?? '';
-    final reqPhone = requesterDoc.data()?['phoneNumber'] ?? '';
+    final myPhone = (docs[0].data()?['phoneNumber'] ?? '').toString();
+    final reqPhone = (docs[1].data()?['phoneNumber'] ?? '').toString();
 
-    // Add friends symmetrically
-    await addFriend(
-      myUid: myUid,
-      friendUid: requesterUid,
-      phoneNumber: reqPhone,
-    );
-    await addFriend(
-      myUid: requesterUid,
-      friendUid: myUid,
-      phoneNumber: myPhone,
-    );
+    final batch = _firestore.batch();
 
-    // Delete the request
-    await _firestore
+    final myFriendRef = _firestore
+        .collection('users')
+        .doc(myUid)
+        .collection('friends')
+        .doc(requesterUid);
+    batch.set(myFriendRef, {
+      'uid': requesterUid,
+      'phoneNumber': reqPhone,
+      'addedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+
+    final requesterFriendRef = _firestore
+        .collection('users')
+        .doc(requesterUid)
+        .collection('friends')
+        .doc(myUid);
+    batch.set(requesterFriendRef, {
+      'uid': myUid,
+      'phoneNumber': myPhone,
+      'addedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+
+    final requestRef = _firestore
         .collection('users')
         .doc(myUid)
         .collection('squad_requests')
-        .doc(requesterUid)
-        .delete();
+        .doc(requesterUid);
+    batch.delete(requestRef);
+
+    await batch.commit();
+
+    // Sync active events for the accepting user
+    await EventService.syncActiveEventsForUser(myUid);
   }
 
   /// Pass / dismiss incoming squad request: removes request silently

@@ -861,6 +861,7 @@ class EventService {
           final futureEvents = await FirebaseFirestore.instance
               .collection('events')
               .where('seasonId', isEqualTo: seasonId)
+              .where('visibleTo', arrayContains: user.uid)
               .where('time', isGreaterThanOrEqualTo: currentEventTime)
               .get();
 
@@ -949,6 +950,7 @@ class EventService {
           final futureEvents = await FirebaseFirestore.instance
               .collection('events')
               .where('seasonId', isEqualTo: seasonId)
+              .where('visibleTo', arrayContains: user.uid)
               .where('time', isGreaterThan: currentEventTime)
               .get();
 
@@ -1250,11 +1252,15 @@ class EventService {
     } else if (deleteScope == 'future' &&
         seasonId != null &&
         eventTime != null) {
-      final futureEvents = await firestore
+      final currentUid = FirebaseAuth.instance.currentUser?.uid;
+      Query<Map<String, dynamic>> futureQuery = firestore
           .collection('events')
           .where('seasonId', isEqualTo: seasonId)
-          .where('time', isGreaterThanOrEqualTo: eventTime)
-          .get();
+          .where('time', isGreaterThanOrEqualTo: eventTime);
+      if (currentUid != null) {
+        futureQuery = futureQuery.where('visibleTo', arrayContains: currentUid);
+      }
+      final futureEvents = await futureQuery.get();
 
       WriteBatch batch = firestore.batch();
       int opCount = 0;
