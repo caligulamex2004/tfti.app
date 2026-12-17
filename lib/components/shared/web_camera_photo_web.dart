@@ -1,9 +1,9 @@
-// ignore: avoid_web_libraries_in_flutter, deprecated_member_use
-import 'dart:html' as html;
-import 'dart:ui_web' as ui_web;
 import 'dart:convert';
+import 'dart:js_interop';
 import 'dart:typed_data';
+import 'dart:ui_web' as ui_web;
 import 'package:flutter/material.dart';
+import 'package:web/web.dart' as web;
 
 Future<Uint8List?> showWebCameraPhotoDialog(
   BuildContext context, {
@@ -38,8 +38,8 @@ class _WebCameraDialog extends StatefulWidget {
 }
 
 class _WebCameraDialogState extends State<_WebCameraDialog> {
-  html.VideoElement? _videoElement;
-  html.MediaStream? _mediaStream;
+  web.HTMLVideoElement? _videoElement;
+  web.MediaStream? _mediaStream;
   String? _viewType;
   bool _isLoading = true;
   String? _errorMessage;
@@ -59,27 +59,19 @@ class _WebCameraDialogState extends State<_WebCameraDialog> {
     }
 
     try {
-      final mediaDevices = html.window.navigator.mediaDevices;
-      if (mediaDevices == null) {
-        if (mounted) {
-          setState(() {
-            _errorMessage = "Camera access is not supported by your browser.";
-            _isLoading = false;
-          });
-        }
-        return;
-      }
-
-      final stream = await mediaDevices.getUserMedia({'video': true});
+      final mediaDevices = web.window.navigator.mediaDevices;
+      final stream = await mediaDevices
+          .getUserMedia(web.MediaStreamConstraints(video: true.toJS))
+          .toDart;
       if (!mounted) {
-        for (final track in stream.getTracks()) {
+        for (final track in stream.getTracks().toDart) {
           track.stop();
         }
         return;
       }
       _mediaStream = stream;
 
-      final video = html.VideoElement()
+      final video = web.HTMLVideoElement()
         ..autoplay = true
         ..muted = true
         ..setAttribute('playsinline', 'true')
@@ -89,11 +81,11 @@ class _WebCameraDialogState extends State<_WebCameraDialog> {
         ..style.objectFit = 'cover'
         ..srcObject = stream;
       try {
-        await video.play();
+        await video.play().toDart;
       } catch (_) {}
 
       if (!mounted) {
-        for (final track in stream.getTracks()) {
+        for (final track in stream.getTracks().toDart) {
           track.stop();
         }
         _mediaStream = null;
@@ -137,16 +129,12 @@ class _WebCameraDialogState extends State<_WebCameraDialog> {
 
       // Capture the full video frame so the user can pan, zoom, and crop freely
       // in the follow-up cropper dialog.
-      final canvas = html.CanvasElement(width: vWidth, height: vHeight);
-      canvas.context2D.drawImageScaled(
-        video,
-        0,
-        0,
-        vWidth,
-        vHeight,
-      );
+      final canvas = web.HTMLCanvasElement()
+        ..width = vWidth
+        ..height = vHeight;
+      canvas.context2D.drawImage(video, 0, 0, vWidth, vHeight);
 
-      final dataUrl = canvas.toDataUrl('image/jpeg', 0.95);
+      final dataUrl = canvas.toDataURL('image/jpeg', 0.95.toJS);
       final base64String = dataUrl.split(',').last;
       final bytes = Uint8List.fromList(base64Decode(base64String));
 
@@ -158,9 +146,12 @@ class _WebCameraDialogState extends State<_WebCameraDialog> {
   }
 
   void _stopStream() {
-    _mediaStream?.getTracks().forEach((track) {
-      track.stop();
-    });
+    final stream = _mediaStream;
+    if (stream != null) {
+      for (final track in stream.getTracks().toDart) {
+        track.stop();
+      }
+    }
     _mediaStream = null;
     _videoElement?.srcObject = null;
   }
@@ -175,6 +166,7 @@ class _WebCameraDialogState extends State<_WebCameraDialog> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = Theme.of(context).colorScheme.primary;
+    final onPrimaryColor = Theme.of(context).colorScheme.onPrimary;
 
     final previewWidth = widget.aspectRatio >= 1.2 ? 320.0 : 280.0;
     final previewHeight = previewWidth / widget.aspectRatio;
@@ -239,7 +231,7 @@ class _WebCameraDialogState extends State<_WebCameraDialog> {
                                     onPressed: _initWebcam,
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: primaryColor,
-                                      foregroundColor: Colors.white,
+                                      foregroundColor: onPrimaryColor,
                                     ),
                                     child: const Text("Retry"),
                                   ),
@@ -280,7 +272,7 @@ class _WebCameraDialogState extends State<_WebCameraDialog> {
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: primaryColor,
-                  foregroundColor: Colors.white,
+                  foregroundColor: onPrimaryColor,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 24,
                     vertical: 12,

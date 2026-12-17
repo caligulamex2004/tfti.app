@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../utils/app_version.dart';
 import 'web_update_service_stub.dart'
-    if (dart.library.html) 'web_update_service_web.dart';
+    if (dart.library.js_interop) 'web_update_service_web.dart';
 
 /// Service responsible for polling `/version.json` on Flutter Web
 /// and notifying listeners when a newer release build has been deployed.

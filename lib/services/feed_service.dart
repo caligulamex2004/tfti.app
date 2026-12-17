@@ -28,6 +28,10 @@ class FeedService {
     bool hasB = false;
     bool hasC = false;
     bool hasD = false;
+    bool doneA = false;
+    bool doneB = false;
+    bool doneC = false;
+    bool doneD = false;
 
     StreamSubscription<A>? subA;
     StreamSubscription<B>? subB;
@@ -40,8 +44,18 @@ class FeedService {
       }
     }
 
+    void closeIfAllDone() {
+      if (doneA && doneB && doneC && doneD && !controller.isClosed) {
+        controller.close();
+      }
+    }
+
     controller = StreamController<R>.broadcast(
       onListen: () {
+        doneA = false;
+        doneB = false;
+        doneC = false;
+        doneD = false;
         subA = streamA.listen(
           (data) {
             valA = data;
@@ -49,6 +63,10 @@ class FeedService {
             emitIfAllReady();
           },
           onError: controller.addError,
+          onDone: () {
+            doneA = true;
+            closeIfAllDone();
+          },
         );
         subB = streamB.listen(
           (data) {
@@ -57,6 +75,10 @@ class FeedService {
             emitIfAllReady();
           },
           onError: controller.addError,
+          onDone: () {
+            doneB = true;
+            closeIfAllDone();
+          },
         );
         subC = streamC.listen(
           (data) {
@@ -65,6 +87,10 @@ class FeedService {
             emitIfAllReady();
           },
           onError: controller.addError,
+          onDone: () {
+            doneC = true;
+            closeIfAllDone();
+          },
         );
         subD = streamD.listen(
           (data) {
@@ -73,6 +99,10 @@ class FeedService {
             emitIfAllReady();
           },
           onError: controller.addError,
+          onDone: () {
+            doneD = true;
+            closeIfAllDone();
+          },
         );
         emitIfAllReady();
       },
@@ -81,6 +111,10 @@ class FeedService {
         subB?.cancel();
         subC?.cancel();
         subD?.cancel();
+        subA = null;
+        subB = null;
+        subC = null;
+        subD = null;
       },
     );
 

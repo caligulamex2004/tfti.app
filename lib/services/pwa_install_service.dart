@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'pwa_install_service_stub.dart'
-    if (dart.library.html) 'pwa_install_service_web.dart';
+    if (dart.library.js_interop) 'pwa_install_service_web.dart';
 
 export 'pwa_install_service_stub.dart' show PwaInstallSnapshot;
 

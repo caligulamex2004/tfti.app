@@ -2,7 +2,7 @@ name: tftiapp
 description: "The low-friction social coordination and friend circle platform."
 publish_to: 'none' 
 
-version: 1.0.0+33
+version: 1.0.0+34
 
 environment:
   sdk: ^3.10.4
@@ -40,10 +40,12 @@ dependencies:
   smooth_page_indicator: ^2.0.1
   shimmer: ^3.0.0
   quick_actions: ^1.1.1
+  web: ^1.1.2
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  firebase_core_platform_interface: ^8.1.1
   flutter_lints: ^6.0.0
   flutter_native_splash: ^2.3.0
   flutter_launcher_icons: ^0.14.1

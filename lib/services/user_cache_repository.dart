@@ -30,7 +30,37 @@ class UserCacheRepository {
   final Map<String, Future<UserProfile?>> _inFlightUserFetches = {};
 
   final Duration defaultTtl = const Duration(minutes: 5);
-  static const int _firestoreBatchLimit = 30; // Firestore whereIn limit
+  static const int _firestoreBatchLimit = 30;
+
+  @visibleForTesting
+  Future<UserProfile?> Function(String uid)? userFetcherOverride;
+
+  @visibleForTesting
+  Future<Event?> Function(String eventId)? eventFetcherOverride;
+
+  Future<UserProfile?> _fetchUserDoc(String uid) async {
+    if (userFetcherOverride != null) {
+      return userFetcherOverride!(uid);
+    }
+    final doc = await FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .get();
+    if (!doc.exists) return null;
+    return UserProfile.fromFirestore(doc);
+  }
+
+  Future<Event?> _fetchEventDoc(String eventId) async {
+    if (eventFetcherOverride != null) {
+      return eventFetcherOverride!(eventId);
+    }
+    final doc = await FirebaseFirestore.instance
+        .collection('events')
+        .doc(eventId)
+        .get();
+    if (!doc.exists) return null;
+    return Event.fromFirestore(doc);
+  }
 
   void _touchUserCache(String uid, _CachedEntry<UserProfile> entry) {
     _userCache.remove(uid);
@@ -66,13 +96,8 @@ class UserCacheRepository {
 
     final future = () async {
       try {
-        final doc = await FirebaseFirestore.instance
-            .collection('users')
-            .doc(uid)
-            .get();
-        if (!doc.exists) return null;
-
-        final profile = UserProfile.fromFirestore(doc);
+        final profile = await _fetchUserDoc(uid);
+        if (profile == null) return null;
         _touchUserCache(uid, _CachedEntry(profile));
         return profile;
       } catch (e) {
@@ -124,17 +149,14 @@ class UserCacheRepository {
       final chunk = toFetch.sublist(i, end);
 
       try {
-        final docs = await Future.wait(
-          chunk.map(
-            (id) => FirebaseFirestore.instance.collection('users').doc(id).get(),
-          ),
+        final fetched = await Future.wait(
+          chunk.map((id) => _fetchUserDoc(id)),
         );
 
-        for (final doc in docs) {
-          if (!doc.exists) continue;
-          final profile = UserProfile.fromFirestore(doc);
-          _touchUserCache(doc.id, _CachedEntry(profile));
-          result[doc.id] = profile;
+        for (final profile in fetched) {
+          if (profile == null) continue;
+          _touchUserCache(profile.uid, _CachedEntry(profile));
+          result[profile.uid] = profile;
         }
       } catch (e) {
         debugPrint("Error batch fetching users: $e");
@@ -178,24 +200,19 @@ class UserCacheRepository {
       final chunk = toFetch.sublist(i, end);
 
       try {
-        final docs = await Future.wait(
+        final fetched = await Future.wait(
           chunk.map(
-            (id) => FirebaseFirestore.instance
-                .collection('events')
-                .doc(id)
-                .get()
-                .then<DocumentSnapshot<Map<String, dynamic>>?>(
-                  (snap) => snap,
-                  onError: (_) => null,
-                ),
+            (id) => _fetchEventDoc(id).then<Event?>(
+              (ev) => ev,
+              onError: (_) => null,
+            ),
           ),
         );
 
-        for (final doc in docs) {
-          if (doc == null || !doc.exists) continue;
-          final event = Event.fromFirestore(doc);
-          _touchEventCache(doc.id, _CachedEntry(event));
-          result[doc.id] = event;
+        for (final event in fetched) {
+          if (event == null) continue;
+          _touchEventCache(event.id, _CachedEntry(event));
+          result[event.id] = event;
         }
       } catch (e) {
         debugPrint("Error batch fetching events: $e");

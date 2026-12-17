@@ -6,7 +6,9 @@
     "shell": "firebase functions:shell",
     "start": "npm run shell",
     "deploy": "firebase deploy --only functions",
-    "logs": "firebase functions:log"
+    "logs": "firebase functions:log",
+    "test": "node --test test/*.test.js",
+    "lint": "node --check index.js && node --check rsvp_handlers.js && node --check security_handlers.js"
   },
   "engines": {
     "node": "24"
@@ -15,10 +17,7 @@
   "dependencies": {
     "firebase-admin": "^13.6.0",
     "firebase-functions": "^7.4.0",
-    "geoip-lite": "^1.4.10"
-  },
-  "devDependencies": {
-    "firebase-functions-test": "^3.4.1"
+    "geoip-lite": "1.4.10"
   },
   "private": true
 }

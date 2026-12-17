@@ -1,7 +1,6 @@
-// ignore: avoid_web_libraries_in_flutter, deprecated_member_use
-import 'dart:html' as html;
-// ignore: avoid_web_libraries_in_flutter, deprecated_member_use
-import 'dart:js' as js;
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
+import 'package:web/web.dart' as web;
 
 const String _baseTitle = 'thanks for the invite';
 
@@ -10,25 +9,23 @@ const String _baseTitle = 'thanks for the invite';
 void setWebBadge(int count) {
   try {
     if (count > 0) {
-      html.document.title = '($count) $_baseTitle';
+      web.document.title = '($count) $_baseTitle';
     } else {
-      html.document.title = _baseTitle;
+      web.document.title = _baseTitle;
     }
   } catch (_) {
     // Ignore if document access is restricted
   }
 
   try {
-    final nav = js.context['navigator'];
-    if (nav != null) {
-      if (count > 0 && nav['setAppBadge'] != null) {
-        nav.callMethod('setAppBadge', [count]);
-      } else if (count <= 0) {
-        if (nav['clearAppBadge'] != null) {
-          nav.callMethod('clearAppBadge');
-        } else if (nav['setAppBadge'] != null) {
-          nav.callMethod('setAppBadge', [0]);
-        }
+    final JSObject nav = web.window.navigator;
+    if (count > 0 && nav.has('setAppBadge')) {
+      nav.callMethod<JSAny?>('setAppBadge'.toJS, count.toJS);
+    } else if (count <= 0) {
+      if (nav.has('clearAppBadge')) {
+        nav.callMethod<JSAny?>('clearAppBadge'.toJS);
+      } else if (nav.has('setAppBadge')) {
+        nav.callMethod<JSAny?>('setAppBadge'.toJS, 0.toJS);
       }
     }
   } catch (_) {
