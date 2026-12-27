@@ -12,6 +12,35 @@ enum FeedFilter {
 
   // Backward compatibility alias
   static const FeedFilter goated = FeedFilter.vip;
+
+  String get label {
+    switch (this) {
+      case FeedFilter.all:
+        return 'All';
+      case FeedFilter.vip:
+        return '⭐ VIP';
+      case FeedFilter.thisWeek:
+        return 'This Week';
+      case FeedFilter.nextWeek:
+        return 'Next Week';
+      case FeedFilter.thisMonth:
+        return 'This Month';
+      case FeedFilter.nextMonth:
+        return 'Next Month';
+    }
+  }
+
+  static FeedFilter fromStorageKey(
+    String? raw, {
+    FeedFilter fallback = FeedFilter.thisWeek,
+  }) {
+    if (raw == null || raw.isEmpty) return fallback;
+    if (raw == 'goated') return FeedFilter.vip;
+    for (final value in FeedFilter.values) {
+      if (value.name == raw) return value;
+    }
+    return fallback;
+  }
 }
 
 class FeedFilterBar extends StatelessWidget {
@@ -26,14 +55,7 @@ class FeedFilterBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final filters = [
-      {'label': 'All', 'value': FeedFilter.all},
-      {'label': '⭐ VIP', 'value': FeedFilter.vip},
-      {'label': 'This Week', 'value': FeedFilter.thisWeek},
-      {'label': 'Next Week', 'value': FeedFilter.nextWeek},
-      {'label': 'This Month', 'value': FeedFilter.thisMonth},
-      {'label': 'Next Month', 'value': FeedFilter.nextMonth},
-    ];
+    const filters = FeedFilter.values;
 
     return SizedBox(
       height: 55,
@@ -43,13 +65,13 @@ class FeedFilterBar extends StatelessWidget {
         itemCount: filters.length,
         itemBuilder: (context, index) {
           final filter = filters[index];
-          final bool isSelected = selectedFilter == filter['value'];
+          final bool isSelected = selectedFilter == filter;
 
           return Padding(
             padding: const EdgeInsets.only(right: 8.0),
             child: ChoiceChip(
               label: Text(
-                filter['label'] as String,
+                filter.label,
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 13,
@@ -73,7 +95,7 @@ class FeedFilterBar extends StatelessWidget {
               onSelected: (bool selected) {
                 if (selected) {
                   HapticFeedback.lightImpact();
-                  onFilterChanged(filter['value'] as FeedFilter);
+                  onFilterChanged(filter);
                 }
               },
             ),

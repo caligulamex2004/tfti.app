@@ -1,11 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'dart:ui';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'saved_places_page.dart';
+import '../components/feed/feed_filter_bar.dart';
+import '../utils/feed_preferences.dart';
 import '../utils/theme_provider.dart';
 import '../utils/responsive_layout.dart';
 import '../components/shared/shared_sliver_app_bar.dart';
@@ -26,6 +29,7 @@ class _PreferencesPageState extends State<PreferencesPage> {
   void initState() {
     super.initState();
     ContactResolver.instance.loadFormatPreferences();
+    feedPreferences.load();
   }
   // Theme metadata for the new visual selector
   final List<Map<String, dynamic>> _themeOptions = [
@@ -583,6 +587,105 @@ class _PreferencesPageState extends State<PreferencesPage> {
     );
   }
 
+  // Feed Settings Section (Default View)
+  Widget _buildFeedSection(bool isDark) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([themeProvider, feedPreferences]),
+      builder: (context, child) {
+        final defaultFilter = feedPreferences.defaultFilter;
+
+        return _buildSettingsCard(
+          title: "Feed",
+          isDark: isDark,
+          child: Padding(
+            padding: const EdgeInsets.all(20.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "Default View",
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? Colors.grey.shade500 : Colors.grey.shade600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  "Choose which view opens when you launch the app",
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: isDark ? Colors.grey.shade500 : Colors.grey.shade500,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: FeedFilter.values
+                      .map(
+                        (filter) => _buildDefaultViewChip(
+                          key: ValueKey('default_view_${filter.name}'),
+                          filter: filter,
+                          isSelected: defaultFilter == filter,
+                          onTap: () {
+                            HapticFeedback.lightImpact();
+                            feedPreferences.setDefaultFilter(filter);
+                          },
+                        ),
+                      )
+                      .toList(),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildDefaultViewChip({
+    Key? key,
+    required FeedFilter filter,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      key: key,
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? themeProvider.pillBackgroundColor
+                : themeProvider.chipUnselectedBackgroundColor,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: isSelected
+                  ? themeProvider.pillBackgroundColor
+                  : themeProvider.chipBorderColor,
+              width: isSelected ? 2 : 1,
+            ),
+          ),
+          child: Text(
+            filter.label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+              color: isSelected
+                  ? themeProvider.pillTextColor
+                  : themeProvider.chipUnselectedTextColor,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   // Modernized Theme & Display Name Selector
   Widget _buildAppearanceSection(bool isDark, Color primaryColor) {
     return ListenableBuilder(
@@ -960,6 +1063,8 @@ class _PreferencesPageState extends State<PreferencesPage> {
                             padding: const EdgeInsets.fromLTRB(24.0, 56.0, 24.0, 24.0),
                             child: Column(
                               children: [
+                                _buildFeedSection(isDark),
+                                const SizedBox(height: 24),
                                 _buildAppearanceSection(isDark, primaryColor),
                                 const SizedBox(height: 24),
                                 _buildLocationSection(isDark),
@@ -989,6 +1094,8 @@ class _PreferencesPageState extends State<PreferencesPage> {
                         _buildAutomationSection(isDark, primaryColor, user),
                         const SizedBox(height: 24),
                         _buildNotificationsSection(isDark, primaryColor, user),
+                        const SizedBox(height: 24),
+                        _buildFeedSection(isDark),
                         const SizedBox(height: 24),
                         _buildAppearanceSection(isDark, primaryColor),
                         const SizedBox(height: 24),

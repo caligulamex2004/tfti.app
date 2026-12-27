@@ -23,6 +23,7 @@ import '../services/friend_service.dart';
 import '../services/user_service.dart';
 import '../utils/event_service.dart';
 import '../utils/feed_filter_utils.dart';
+import '../utils/feed_preferences.dart';
 import '../utils/theme_provider.dart';
 import '../utils/responsive_layout.dart';
 
@@ -36,7 +37,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   String? _selectedEventId;
   bool _showHidden = false;
-  FeedFilter _selectedFilter = FeedFilter.thisWeek;
+  FeedFilter _selectedFilter = feedPreferences.defaultFilter;
 
   Stream<FeedSnapshot>? _feedStream;
   String? _currentUid;
@@ -45,13 +46,25 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     EventService.lastDeletedEventId.addListener(_onEventDeleted);
+    feedPreferences.addListener(_onDefaultFilterChanged);
     _initFeedStream();
   }
 
   @override
   void dispose() {
     EventService.lastDeletedEventId.removeListener(_onEventDeleted);
+    feedPreferences.removeListener(_onDefaultFilterChanged);
     super.dispose();
+  }
+
+  void _onDefaultFilterChanged() {
+    if (!mounted) return;
+    final nextDefault = feedPreferences.defaultFilter;
+    if (_selectedFilter != nextDefault) {
+      setState(() {
+        _selectedFilter = nextDefault;
+      });
+    }
   }
 
   void _onEventDeleted() {
@@ -402,7 +415,10 @@ class _HomePageState extends State<HomePage> {
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting &&
             !snapshot.hasData) {
-          final skeleton = FeedSkeleton(isLandscape: isLandscape);
+          final skeleton = FeedSkeleton(
+            isLandscape: isLandscape,
+            selectedFilter: _selectedFilter,
+          );
           return Scaffold(
             backgroundColor: Theme.of(context).scaffoldBackgroundColor,
             body: isLandscape

@@ -19,6 +19,7 @@ import 'pages/squad_page.dart';
 import 'pages/teams_page.dart';
 import 'pages/account_page.dart';
 import 'firebase_options.dart';
+import 'utils/feed_preferences.dart';
 import 'utils/theme_provider.dart';
 import 'services/user_cache_repository.dart';
 import 'services/contact_resolver.dart';
@@ -67,6 +68,9 @@ void main() async {
 
   // Asynchronously warm up the contact resolver cache if permission was granted
   unawaited(ContactResolver.instance.warmUpIfPermitted());
+
+  // Load persisted default feed view before rendering so Home opens with zero flicker
+  await feedPreferences.load();
 
   // Scenario 1: The app is completely closed / terminated
   FirebaseMessaging.instance.getInitialMessage().then((RemoteMessage? message) {

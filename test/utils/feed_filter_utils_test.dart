@@ -340,5 +340,140 @@ void main() {
       expect(result.agenda.length, 1);
       expect(result.agenda.first['id'], 'my-hosted-event');
     });
+
+    group('Sunday-Saturday week boundaries', () {
+      RawFeedEvent makeGoingEvent(String id, DateTime time) {
+        return RawFeedEvent(
+          id: id,
+          data: {
+            'hostId': 'my-uid',
+            'time': Timestamp.fromDate(time),
+            'endTime': Timestamp.fromDate(time.add(const Duration(hours: 2))),
+            'type': 'event',
+          },
+        );
+      }
+
+      test('Mid-week (Wednesday) defines This Week as Sun-Sat and Next Week as following Sun-Sat', () {
+        // Wed Sep 23, 2026 -> This Week: Sun Sep 20 .. Sat Sep 26; Next Week: Sun Sep 27 .. Sat Oct 3
+        final wednesday = DateTime(2026, 9, 23, 12, 0);
+        final events = [
+          makeGoingEvent('prev-sat', DateTime(2026, 9, 19, 23, 59)),
+          makeGoingEvent('this-sun', DateTime(2026, 9, 20, 0, 0)),
+          makeGoingEvent('this-thu', DateTime(2026, 9, 24, 18, 0)),
+          makeGoingEvent('this-sat', DateTime(2026, 9, 26, 23, 59)),
+          makeGoingEvent('next-sun', DateTime(2026, 9, 27, 0, 0)),
+          makeGoingEvent('next-sat', DateTime(2026, 10, 3, 23, 59)),
+          makeGoingEvent('after-next-sun', DateTime(2026, 10, 4, 0, 0)),
+        ];
+
+        final thisWeek = FeedFilterUtils.filterAndBucket(
+          events: events,
+          myInvitesMap: {},
+          blockedUids: [],
+          goatedUids: [],
+          currentUserId: 'my-uid',
+          filter: FeedFilter.thisWeek,
+          currentTime: wednesday,
+        );
+        final thisWeekIds = {
+          ...thisWeek.agenda.map((e) => e['id']),
+          ...thisWeek.past.map((e) => e['id']),
+        };
+        expect(thisWeekIds, {'this-sun', 'this-thu', 'this-sat'});
+
+        final nextWeek = FeedFilterUtils.filterAndBucket(
+          events: events,
+          myInvitesMap: {},
+          blockedUids: [],
+          goatedUids: [],
+          currentUserId: 'my-uid',
+          filter: FeedFilter.nextWeek,
+          currentTime: wednesday,
+        );
+        final nextWeekIds = nextWeek.agenda.map((e) => e['id']).toSet();
+        expect(nextWeekIds, {'next-sun', 'next-sat'});
+      });
+
+      test('On Sunday, This Week starts today (Sunday) and ends Saturday', () {
+        // Sun Sep 20, 2026 10:00 AM
+        final sunday = DateTime(2026, 9, 20, 10, 0);
+        final events = [
+          makeGoingEvent('prev-sat', DateTime(2026, 9, 19, 20, 0)),
+          makeGoingEvent('today-sun', DateTime(2026, 9, 20, 18, 0)),
+          makeGoingEvent('this-sat', DateTime(2026, 9, 26, 20, 0)),
+          makeGoingEvent('next-sun', DateTime(2026, 9, 27, 10, 0)),
+          makeGoingEvent('next-sat', DateTime(2026, 10, 3, 20, 0)),
+        ];
+
+        final thisWeek = FeedFilterUtils.filterAndBucket(
+          events: events,
+          myInvitesMap: {},
+          blockedUids: [],
+          goatedUids: [],
+          currentUserId: 'my-uid',
+          filter: FeedFilter.thisWeek,
+          currentTime: sunday,
+        );
+        final thisWeekIds = {
+          ...thisWeek.agenda.map((e) => e['id']),
+          ...thisWeek.past.map((e) => e['id']),
+        };
+        expect(thisWeekIds, {'today-sun', 'this-sat'});
+
+        final nextWeek = FeedFilterUtils.filterAndBucket(
+          events: events,
+          myInvitesMap: {},
+          blockedUids: [],
+          goatedUids: [],
+          currentUserId: 'my-uid',
+          filter: FeedFilter.nextWeek,
+          currentTime: sunday,
+        );
+        expect(
+          nextWeek.agenda.map((e) => e['id']).toSet(),
+          {'next-sun', 'next-sat'},
+        );
+      });
+
+      test('On Saturday, This Week ends tonight and tomorrow (Sunday) begins Next Week', () {
+        // Sat Sep 26, 2026 10:00 AM
+        final saturday = DateTime(2026, 9, 26, 10, 0);
+        final events = [
+          makeGoingEvent('prev-sat', DateTime(2026, 9, 19, 20, 0)),
+          makeGoingEvent('this-sun', DateTime(2026, 9, 20, 12, 0)),
+          makeGoingEvent('today-sat', DateTime(2026, 9, 26, 20, 0)),
+          makeGoingEvent('tomorrow-sun', DateTime(2026, 9, 27, 10, 0)),
+          makeGoingEvent('next-sat', DateTime(2026, 10, 3, 20, 0)),
+          makeGoingEvent('after-next-sun', DateTime(2026, 10, 4, 10, 0)),
+        ];
+
+        final thisWeek = FeedFilterUtils.filterAndBucket(
+          events: events,
+          myInvitesMap: {},
+          blockedUids: [],
+          goatedUids: [],
+          currentUserId: 'my-uid',
+          filter: FeedFilter.thisWeek,
+          currentTime: saturday,
+        );
+        expect(thisWeek.past.map((e) => e['id']).toSet(), {'this-sun'});
+        expect(thisWeek.agenda.map((e) => e['id']).toSet(), {'today-sat'});
+
+        final nextWeek = FeedFilterUtils.filterAndBucket(
+          events: events,
+          myInvitesMap: {},
+          blockedUids: [],
+          goatedUids: [],
+          currentUserId: 'my-uid',
+          filter: FeedFilter.nextWeek,
+          currentTime: saturday,
+        );
+        expect(
+          nextWeek.agenda.map((e) => e['id']).toSet(),
+          {'tomorrow-sun', 'next-sat'},
+        );
+      });
+    });
   });
 }

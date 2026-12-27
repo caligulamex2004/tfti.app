@@ -15,34 +15,38 @@ class FeedFilterUtils {
     DateTime? currentTime,
   }) {
     final now = currentTime ?? DateTime.now();
-    final int daysSinceMonday = now.weekday - 1;
+    // Calendar week: Sunday (00:00:00) through Saturday (23:59:59.999).
+    // DateTime.weekday is 1 (Mon) .. 7 (Sun), so weekday % 7 maps Sun -> 0 .. Sat -> 6.
+    final int daysSinceSunday = now.weekday % 7;
     final startOfThisWeek = DateTime(
       now.year,
       now.month,
-      now.day - daysSinceMonday,
+      now.day - daysSinceSunday,
     );
-    final int daysToSunday = 7 - now.weekday;
+    final int daysToSaturday = 6 - daysSinceSunday;
     final endOfThisWeek = DateTime(
       now.year,
       now.month,
-      now.day + daysToSunday,
+      now.day + daysToSaturday,
       23,
       59,
       59,
+      999,
     );
 
     final startOfNextWeek = DateTime(
       now.year,
       now.month,
-      now.day + daysToSunday + 1,
+      now.day + daysToSaturday + 1,
     );
     final endOfNextWeek = DateTime(
       now.year,
       now.month,
-      now.day + daysToSunday + 7,
+      now.day + daysToSaturday + 7,
       23,
       59,
       59,
+      999,
     );
 
     final startOfThisMonth = DateTime(now.year, now.month, 1);

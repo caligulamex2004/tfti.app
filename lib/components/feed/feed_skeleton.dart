@@ -1,11 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shimmer/shimmer.dart';
+import '../../utils/feed_preferences.dart';
 import 'feed_filter_bar.dart';
 
 class FeedSkeleton extends StatelessWidget {
   final bool isLandscape;
+  final FeedFilter? selectedFilter;
 
-  const FeedSkeleton({super.key, this.isLandscape = false});
+  const FeedSkeleton({
+    super.key,
+    this.isLandscape = false,
+    this.selectedFilter,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -17,7 +23,7 @@ class FeedSkeleton extends StatelessWidget {
       children: [
         // We still show the filter bar while loading so the UI doesn't jump
         FeedFilterBar(
-          selectedFilter: FeedFilter.thisWeek,
+          selectedFilter: selectedFilter ?? feedPreferences.defaultFilter,
           onFilterChanged: (_) {},
         ),
         Expanded(
