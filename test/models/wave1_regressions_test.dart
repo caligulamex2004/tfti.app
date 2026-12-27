@@ -46,12 +46,25 @@ void main() {
     test(
       'FeedFilterUtils nextWeek handles DST spring-forward boundary cleanly',
       () {
-        // March 4, 2026 (Wed) -> next week spans March 9-15 (DST spring forward on Mar 8 in US)
+        // March 4, 2026 (Wed) -> next week (Sun-Sat) spans March 8-14 (DST spring forward on Sun Mar 8 in US)
         final now = DateTime(2026, 3, 4, 12, 0);
-        final eventAtEndOfNextWeek = DateTime(2026, 3, 15, 23, 30);
+        final eventAtStartOfNextWeek = DateTime(2026, 3, 8, 0, 30);
+        final eventAtEndOfNextWeek = DateTime(2026, 3, 14, 23, 30);
 
         final result = FeedFilterUtils.filterAndBucket(
           events: [
+            RawFeedEvent(
+              id: 'e0',
+              data: {
+                'hostId': 'u1',
+                'time': Timestamp.fromDate(eventAtStartOfNextWeek),
+                'endTime': Timestamp.fromDate(
+                  eventAtStartOfNextWeek.add(const Duration(hours: 2)),
+                ),
+                'rsvpDeadline': 0,
+                'type': 'event',
+              },
+            ),
             RawFeedEvent(
               id: 'e1',
               data: {
@@ -66,6 +79,7 @@ void main() {
             ),
           ],
           myInvitesMap: {
+            'e0': {'status': 'going', 'isHidden': false},
             'e1': {'status': 'going', 'isHidden': false},
           },
           blockedUids: const [],
@@ -75,8 +89,7 @@ void main() {
           currentTime: now,
         );
 
-        expect(result.agenda.length, 1);
-        expect(result.agenda.first['id'], 'e1');
+        expect(result.agenda.map((e) => e['id']).toList(), ['e0', 'e1']);
       },
     );
 
