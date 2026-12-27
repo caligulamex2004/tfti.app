@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'dart:ui';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tftiapp/components/shared/web_update_banner.dart';
 import 'package:tftiapp/services/web_update_service.dart';

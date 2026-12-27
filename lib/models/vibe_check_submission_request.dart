@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Encapsulates all data required to create or update a Vibe Check (poll).
 class VibeCheckSubmissionRequest {

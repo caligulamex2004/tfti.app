@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../services/app_toast.dart';
 import '../../services/pwa_install_service.dart';

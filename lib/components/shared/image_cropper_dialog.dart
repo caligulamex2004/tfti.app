@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Pure math helpers for [ImageCropperDialog] so viewport framing, gesture
 /// clamping, and high-resolution canvas export stay pixel-for-pixel identical.

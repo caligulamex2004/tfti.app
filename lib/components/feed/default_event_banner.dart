@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../utils/event_type_visuals.dart';
 
 /// A rich procedural default banner rendered when an event does not have an uploaded banner image.

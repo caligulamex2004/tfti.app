@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 // Every text field created by using this will now have the same styling and iOS keyboard logic
 class CustomInputField extends StatelessWidget {

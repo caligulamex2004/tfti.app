@@ -1,5 +1,5 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tftiapp/components/details/details_bottom_sheets.dart';
 import 'package:tftiapp/components/details/event_details_card.dart';

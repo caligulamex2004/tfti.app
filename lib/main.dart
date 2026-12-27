@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:purchases_flutter/purchases_flutter.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -124,11 +124,16 @@ class MyApp extends StatelessWidget {
           theme: themeProvider.themeData,
           debugShowCheckedModeBanner: false,
           builder: (context, widget) {
-            return InAppNotificationToastWrapper(
-              onNotificationTap: (data) => handleNotificationRouting(data),
-              child: WebUpdateBannerWrapper(
-                child: AppMaxWidthContainer(
-                  child: widget ?? const SizedBox.shrink(),
+            // Bridge legacy flutter/material.dart third-party widgets (e.g.
+            // intl_phone_field, emoji_picker_flutter, any_link_preview).
+            // ignore: deprecated_member_use
+            return MaterialUiCompatibilityBridge(
+              child: InAppNotificationToastWrapper(
+                onNotificationTap: (data) => handleNotificationRouting(data),
+                child: WebUpdateBannerWrapper(
+                  child: AppMaxWidthContainer(
+                    child: widget ?? const SizedBox.shrink(),
+                  ),
                 ),
               ),
             );

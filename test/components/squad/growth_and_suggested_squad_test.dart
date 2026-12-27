@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tftiapp/components/squad/add_friend_section.dart';
 import 'package:tftiapp/components/squad/suggested_squad_rail.dart';

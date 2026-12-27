@@ -1,5 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../shared/app_banner_image.dart';
 import '../shared/app_avatar.dart';
 import '../shared/event_type_pill.dart';

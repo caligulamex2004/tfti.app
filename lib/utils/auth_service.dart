@@ -1,7 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/material.dart';
+// intl_phone_field still uses legacy flutter/material.dart widgets/types.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as legacy_material
+    show InputDecoration, Material, MaterialType, OutlineInputBorder;
+import 'package:material_ui/material_ui.dart';
 import 'package:intl_phone_field/intl_phone_field.dart';
 import '../services/notification_service.dart';
 
@@ -20,32 +24,38 @@ class AuthPhoneField extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return IntlPhoneField(
-      controller: controller,
-      initialCountryCode: 'US',
-      dropdownIconPosition: IconPosition.trailing,
-      dropdownIcon: Icon(
-        Icons.arrow_drop_down,
-        color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+    // ignore: deprecated_member_use
+    return MaterialUiCompatibilityBridge(
+      child: legacy_material.Material(
+        type: legacy_material.MaterialType.transparency,
+        child: IntlPhoneField(
+          controller: controller,
+          initialCountryCode: 'US',
+          dropdownIconPosition: IconPosition.trailing,
+          dropdownIcon: Icon(
+            Icons.arrow_drop_down,
+            color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+          ),
+          style: TextStyle(color: isDark ? Colors.white : Colors.black87),
+          decoration: legacy_material.InputDecoration(
+            labelText: "Phone Number",
+            labelStyle: TextStyle(
+              color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+            ),
+            filled: true,
+            fillColor: isDark ? Colors.grey.shade800 : Colors.grey.shade100,
+            border: legacy_material.OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none,
+            ),
+            contentPadding: const EdgeInsets.symmetric(
+              vertical: 16,
+              horizontal: 16,
+            ),
+          ),
+          onChanged: (phone) => onChanged(phone.completeNumber),
+        ),
       ),
-      style: TextStyle(color: isDark ? Colors.white : Colors.black87),
-      decoration: InputDecoration(
-        labelText: "Phone Number",
-        labelStyle: TextStyle(
-          color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
-        ),
-        filled: true,
-        fillColor: isDark ? Colors.grey.shade800 : Colors.grey.shade100,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none,
-        ),
-        contentPadding: const EdgeInsets.symmetric(
-          vertical: 16,
-          horizontal: 16,
-        ),
-      ),
-      onChanged: (phone) => onChanged(phone.completeNumber),
     );
   }
 }

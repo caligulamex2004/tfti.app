@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../shared/rpg_glass_card.dart';
 import 'custom_input_field.dart';

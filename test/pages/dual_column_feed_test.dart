@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tftiapp/components/feed/empty_feed_states.dart';
 import 'package:tftiapp/utils/event_service.dart';

@@ -1,7 +1,11 @@
 import 'dart:math';
 import 'package:any_link_preview/any_link_preview.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/material.dart';
+// any_link_preview renders legacy flutter/material.dart InkWell widgets.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as legacy_material
+    show Material, MaterialType;
+import 'package:material_ui/material_ui.dart';
 
 import '../../utils/link_utils.dart';
 import '../../utils/theme_provider.dart';
@@ -507,30 +511,37 @@ class MessageBubble extends StatelessWidget {
                               top: 8.0,
                               bottom: 4.0,
                             ),
-                            child: AnyLinkPreview(
-                              link: extractedUrl,
-                              displayDirection:
-                                  UIDirection.uiDirectionHorizontal,
-                              cache: const Duration(days: 7),
-                              backgroundColor: isDark
-                                  ? Colors.grey.shade800
-                                  : Colors.grey.shade100,
-                              errorWidget: const SizedBox.shrink(),
-                              titleStyle: TextStyle(
-                                color: isDark ? Colors.white : Colors.black87,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
+                            // ignore: deprecated_member_use
+                            child: MaterialUiCompatibilityBridge(
+                              child: legacy_material.Material(
+                                type: legacy_material.MaterialType.transparency,
+                                child: AnyLinkPreview(
+                                  link: extractedUrl,
+                                  displayDirection:
+                                      UIDirection.uiDirectionHorizontal,
+                                  cache: const Duration(days: 7),
+                                  backgroundColor: isDark
+                                      ? Colors.grey.shade800
+                                      : Colors.grey.shade100,
+                                  errorWidget: const SizedBox.shrink(),
+                                  titleStyle: TextStyle(
+                                    color:
+                                        isDark ? Colors.white : Colors.black87,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                  ),
+                                  bodyStyle: TextStyle(
+                                    color: isDark
+                                        ? Colors.grey.shade400
+                                        : Colors.grey.shade600,
+                                    fontSize: 11,
+                                  ),
+                                  boxShadow: const [
+                                    BoxShadow(color: Colors.transparent),
+                                  ],
+                                  borderRadius: 12,
+                                ),
                               ),
-                              bodyStyle: TextStyle(
-                                color: isDark
-                                    ? Colors.grey.shade400
-                                    : Colors.grey.shade600,
-                                fontSize: 11,
-                              ),
-                              boxShadow: const [
-                                BoxShadow(color: Colors.transparent),
-                              ],
-                              borderRadius: 12,
                             ),
                           ),
 

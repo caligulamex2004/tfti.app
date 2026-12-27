@@ -5,7 +5,7 @@ publish_to: 'none'
 version: 1.0.0+34
 
 environment:
-  sdk: ^3.10.4
+  sdk: ^3.14.0
 
 dependencies:
   flutter:
@@ -41,6 +41,7 @@ dependencies:
   shimmer: ^3.0.0
   quick_actions: ^1.1.1
   web: ^1.1.2
+  material_ui: ^1.14.0
 
 dev_dependencies:
   flutter_test:

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Card dedicated to the session logout action.
 class AccountLogoutCard extends StatelessWidget {

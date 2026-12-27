@@ -1,4 +1,8 @@
-import 'package:flutter/material.dart';
+// emoji_picker_flutter renders legacy flutter/material.dart widgets.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as legacy_material
+    show Material, MaterialType;
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -452,7 +456,11 @@ class MessageEmojiPickerSheet extends StatelessWidget {
     return SafeArea(
       child: SizedBox(
         height: 300,
-        child: EmojiPicker(
+        // ignore: deprecated_member_use
+        child: MaterialUiCompatibilityBridge(
+          child: legacy_material.Material(
+            type: legacy_material.MaterialType.transparency,
+            child: EmojiPicker(
           onEmojiSelected: (category, emoji) async {
             Navigator.pop(context); // Close picker
             final user = FirebaseAuth.instance.currentUser;
@@ -501,6 +509,8 @@ class MessageEmojiPickerSheet extends StatelessWidget {
               transaction.update(docRef, {'reactions': normalized});
             });
           },
+            ),
+          ),
         ),
       ),
     );

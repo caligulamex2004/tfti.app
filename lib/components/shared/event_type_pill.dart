@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../utils/event_type_visuals.dart';
 
 /// A reusable badge/pill that identifies an event as a "HANGOUT" (Royal Blue)

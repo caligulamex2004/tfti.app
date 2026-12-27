@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tftiapp/components/dialogs/mobile_waitlist_dialog.dart';
 import 'package:tftiapp/services/waitlist_service.dart';

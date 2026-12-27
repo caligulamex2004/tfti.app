@@ -1190,7 +1190,7 @@ PODS:
   - abseil/xcprivacy (1.20240722.0)
   - add_2_calendar (0.0.1):
     - Flutter
-  - app_badge_plus (1.3.5):
+  - app_badge_plus (1.4.0):
     - Flutter
   - BoringSSL-GRPC (0.0.37):
     - BoringSSL-GRPC/Implementation (= 0.0.37)
@@ -1464,10 +1464,10 @@ PODS:
   - nanopb/decode (3.30910.0)
   - nanopb/encode (3.30910.0)
   - PromisesObjC (2.4.1)
-  - purchases_flutter (10.19.0):
+  - purchases_flutter (10.19.3):
     - Flutter
-    - PurchasesHybridCommon (= 19.17.0)
-  - PurchasesHybridCommon (19.17.0):
+    - PurchasesHybridCommon (= 19.17.3)
+  - PurchasesHybridCommon (19.17.3):
     - RevenueCat (= 5.99.0)
   - quick_actions_ios (0.0.1):
     - Flutter
@@ -1598,7 +1598,7 @@ EXTERNAL SOURCES:
 SPEC CHECKSUMS:
   abseil: a05cc83bf02079535e17169a73c5be5ba47f714b
   add_2_calendar: a7585019c9875312e69412bfd168df46018994f7
-  app_badge_plus: 61669f601f51ea6c45fb7e8a6f1e0b12ba50864b
+  app_badge_plus: 0a94831a7789a3de4c2c53947d8b624cb525637e
   BoringSSL-GRPC: dded2a44897e45f28f08ae87a55ee4bcd19bc508
   cloud_firestore: 80cb65a08f881ca2c811dce631cd3fd1120c25e0
   cloud_functions: aed2c977869e57132b87fe398a6fa0f365efeb27
@@ -1631,14 +1631,14 @@ SPEC CHECKSUMS:
   gRPC-Core: 860978b7db482de8b4f5e10677216309b5ff6330
   GTMSessionFetcher: a6d2b2aa203485893d4511ff64642dc811f7c09f
   image_cropper: fca51f94982730acae168c4b5d691e0f11aeb259
-  image_picker_ios: 9285ee31b06d6e15629dd5713b890f0c457a0a8b
+  image_picker_ios: 872ad7b7cb44bf470e7324191b51ee0e26f45cb9
   leveldb-library: cc8b8f8e013647a295ad3f8cd2ddf49a6f19be19
   libwebp: af5937a13536ef73f3784d69cc342b98961acf33
   mobile_scanner: 9157936403f5a0644ca3779a38ff8404c5434a93
   nanopb: fad817b59e0457d11a5dfbde799381cd727c1275
   PromisesObjC: 752c3227f599e3467650e47ea36f433eeb10c273
-  purchases_flutter: 8816e152bcf4d8e6222decc5c2234235d630f0cf
-  PurchasesHybridCommon: 46a92170257b674766b5ed5366be53c9d1603bbd
+  purchases_flutter: dba456f0bfa0370ffdb25fb884be827f3b446c1f
+  PurchasesHybridCommon: 3067daa90eac6550dc3aeb8fe8617aa51d70dcfc
   quick_actions_ios: 500fcc11711d9f646739093395c4ae8eec25f779
   RecaptchaEnterprise: a28429a5366cc0f687ac5e93a44c5caa2c685aa9
   RecaptchaEnterpriseSDK: 72239ea30c486d9093918c7b31eb85629eff1a50

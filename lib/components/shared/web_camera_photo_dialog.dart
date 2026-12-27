@@ -1,5 +1,5 @@
 import 'dart:typed_data';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'web_camera_photo_stub.dart'
     if (dart.library.js_interop) 'web_camera_photo_web.dart';

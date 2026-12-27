@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Reusable widget for configuring recurring season frequency and instances.
 class RecurringSeasonToggle extends StatelessWidget {

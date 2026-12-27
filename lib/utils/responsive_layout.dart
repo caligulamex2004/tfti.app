@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Global maximum interactive width for the application on desktop and large screens.
 const double kMaxAppWidth = 1600.0;

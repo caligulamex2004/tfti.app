@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 // master wrapper for the beautiful, elevated card UI ("The Vitals", "The Extras", etc.)
 class RpgGlassCard extends StatelessWidget {

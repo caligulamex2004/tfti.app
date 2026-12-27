@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 class WaitlistService {
   final FirebaseFirestore? _firestore;
 
-  WaitlistService({FirebaseFirestore? firestore}) : _firestore = firestore;
+  WaitlistService({this._firestore});
 
   FirebaseFirestore get _db => _firestore ?? FirebaseFirestore.instance;
 
