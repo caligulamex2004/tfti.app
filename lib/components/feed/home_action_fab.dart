@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../../pages/hangout_editor_page.dart';
 import '../../pages/vibe_check_editor_page.dart';
+import '../../theme/app_theme_personality.dart';
 import '../../utils/theme_provider.dart';
 
 class HomeActionFab extends StatelessWidget {
@@ -12,22 +13,22 @@ class HomeActionFab extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = Theme.of(context).colorScheme.primary;
     final secondaryColor = Theme.of(context).colorScheme.secondary;
+    final personality = AppThemePersonality.of(context);
+    final icons = personality.icons;
 
     return FloatingActionButton(
       backgroundColor: primaryColor,
       foregroundColor: themeProvider.onPrimaryColor,
       elevation: 4,
-      shape: const CircleBorder(),
+      shape: personality.fabShape,
       heroTag: "btn_create_action",
-      child: const Icon(Icons.add, size: 28),
+      child: Icon(icons.add, size: 28),
       onPressed: () {
         showModalBottomSheet(
           context: context,
           isScrollControlled: true,
           backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-          ),
+          shape: personality.sheetShape(),
           builder: (ctx) => SafeArea(
             child: SingleChildScrollView(
               child: Column(
@@ -47,7 +48,7 @@ class HomeActionFab extends StatelessWidget {
                   const SizedBox(height: 20),
                   ListTile(
                     leading: Icon(
-                      Icons.how_to_vote,
+                      icons.hangoutVote,
                       size: 28,
                       color: primaryColor,
                     ),

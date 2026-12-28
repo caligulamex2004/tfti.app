@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../../services/contact_resolver.dart';
+import '../../theme/app_theme_personality.dart';
 
 class TcgProfileCard extends StatelessWidget {
   final String displayName;
@@ -46,19 +47,21 @@ class TcgProfileCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = Theme.of(context).colorScheme.primary;
+    final personality = AppThemePersonality.of(context);
     final isLandscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
 
-    final plateDecoration = BoxDecoration(
+    final plateDecoration = ShapeDecoration(
       color: isDark
           ? Colors.black.withValues(alpha: 0.25)
           : Colors.white.withValues(alpha: 0.5),
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.1)
-            : Colors.black.withValues(alpha: 0.05),
-        width: 1,
+      shape: personality.buttonShape(
+        side: BorderSide(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.1)
+              : Colors.black.withValues(alpha: 0.05),
+          width: 1,
+        ),
       ),
     );
 
@@ -267,7 +270,7 @@ class TcgProfileCard extends StatelessWidget {
                           Flexible(
                             child: Text(
                               contactName!.trim(),
-                              style: TextStyle(
+                              style: personality.displayStyle(
                                 fontSize: isLandscape ? 20 : 18,
                                 fontWeight: FontWeight.w900,
                                 color: isDark ? Colors.white : Colors.black87,
@@ -329,7 +332,7 @@ class TcgProfileCard extends StatelessWidget {
                           ),
                         TextSpan(
                           text: formattedDisplayName,
-                          style: TextStyle(
+                          style: personality.displayStyle(
                             fontSize: isLandscape ? 20 : 18,
                             fontWeight: FontWeight.w900,
                             color: isDark ? Colors.white : Colors.black87,
@@ -436,14 +439,13 @@ class TcgProfileCard extends StatelessWidget {
 
     Widget hpManaPill = Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: Theme.of(context).colorScheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDark ? Colors.white24 : Colors.black12,
-          width: 1.5,
+        shape: personality.pillShape(
+          borderColor: isDark ? Colors.white24 : Colors.black12,
+          borderWidth: 1.5,
         ),
-        boxShadow: [
+        shadows: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.2),
             blurRadius: 8,
@@ -464,11 +466,13 @@ class TcgProfileCard extends StatelessWidget {
     return Container(
       margin: EdgeInsets.symmetric(horizontal: isLandscape ? 24 : 0),
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: avatarColor.withValues(alpha: isDark ? 0.15 : 0.10),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: avatarColor.withValues(alpha: 0.6), width: 2),
-        boxShadow: [
+        shape: personality.cardShape(
+          borderColor: avatarColor.withValues(alpha: 0.6),
+          borderWidth: 2,
+        ),
+        shadows: [
           BoxShadow(
             color: avatarColor.withValues(alpha: 0.25),
             blurRadius: 20,

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../theme/app_theme_personality.dart';
 import '../../utils/theme_provider.dart';
 
 class TactileChipRow<T> extends StatelessWidget {
@@ -22,6 +23,7 @@ class TactileChipRow<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = Theme.of(context).colorScheme.primary;
+    final personality = AppThemePersonality.of(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -68,9 +70,12 @@ class TactileChipRow<T> extends StatelessWidget {
                     color: isSelected
                         ? themeProvider.pillBackgroundColor
                         : themeProvider.chipBorderColor,
+                    width: personality.borderWidth,
                   ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                  shape: personality.pillShape(
+                    borderColor: isSelected
+                        ? themeProvider.pillBackgroundColor
+                        : themeProvider.chipBorderColor,
                   ),
                   showCheckmark: false,
                 ),

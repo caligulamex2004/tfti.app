@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../theme/app_theme_personality.dart';
+
 enum AppTheme {
   // Light Themes
   original,
@@ -42,8 +44,18 @@ class ThemeProvider extends ChangeNotifier {
     _loadTheme();
   }
 
+  /// Active 4-layer UI personality tokens for [_currentTheme].
+  AppThemePersonality get personality =>
+      AppThemePersonality.forTheme(_currentTheme);
+
+  /// Returns the 4-layer personality tokens for any [theme] without mutating state.
+  AppThemePersonality personalityFor(AppTheme theme) =>
+      AppThemePersonality.forTheme(theme);
+
   // --- GRADIENTS ---
-  LinearGradient get appGradient => switch (_currentTheme) {
+  LinearGradient get appGradient => gradientFor(_currentTheme);
+
+  LinearGradient gradientFor(AppTheme theme) => switch (theme) {
     AppTheme.original => const LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
@@ -152,7 +164,9 @@ class ThemeProvider extends ChangeNotifier {
   };
 
   // Standardized foreground color on primary backgrounds (buttons, pills, selected chips)
-  Color get onPrimaryColor => switch (_currentTheme) {
+  Color get onPrimaryColor => onPrimaryColorFor(_currentTheme);
+
+  Color onPrimaryColorFor(AppTheme theme) => switch (theme) {
     AppTheme.electricAmber ||
     AppTheme.cyberPunk ||
     AppTheme.yellowjacket => const Color(0xDD000000),
@@ -181,7 +195,10 @@ class ThemeProvider extends ChangeNotifier {
   Color get pillTextColor => onPrimaryColor;
 
   // Standardized background color for unselected chips and surface pills
-  Color get chipUnselectedBackgroundColor => switch (_currentTheme) {
+  Color get chipUnselectedBackgroundColor =>
+      chipUnselectedBackgroundColorFor(_currentTheme);
+
+  Color chipUnselectedBackgroundColorFor(AppTheme theme) => switch (theme) {
     AppTheme.original ||
     AppTheme.royalPurple ||
     AppTheme.lipGloss ||
@@ -201,7 +218,10 @@ class ThemeProvider extends ChangeNotifier {
   };
 
   // Standardized text & icon color for unselected chips and surface pills
-  Color get chipUnselectedTextColor => switch (_currentTheme) {
+  Color get chipUnselectedTextColor =>
+      chipUnselectedTextColorFor(_currentTheme);
+
+  Color chipUnselectedTextColorFor(AppTheme theme) => switch (theme) {
     AppTheme.original ||
     AppTheme.royalPurple ||
     AppTheme.lipGloss ||
@@ -221,7 +241,9 @@ class ThemeProvider extends ChangeNotifier {
   };
 
   // Standardized border color for unselected chips and surface pills
-  Color get chipBorderColor => switch (_currentTheme) {
+  Color get chipBorderColor => chipBorderColorFor(_currentTheme);
+
+  Color chipBorderColorFor(AppTheme theme) => switch (theme) {
     AppTheme.original ||
     AppTheme.royalPurple ||
     AppTheme.lipGloss ||
@@ -241,7 +263,9 @@ class ThemeProvider extends ChangeNotifier {
   };
 
   // Standardized foreground color for text/icons rendered directly on appGradient
-  Color get onGradientColor => switch (_currentTheme) {
+  Color get onGradientColor => onGradientColorFor(_currentTheme);
+
+  Color onGradientColorFor(AppTheme theme) => switch (theme) {
     AppTheme.lipGloss => Colors.black87,
     AppTheme.original ||
     AppTheme.royalPurple ||
@@ -262,6 +286,7 @@ class ThemeProvider extends ChangeNotifier {
 
   // --- THEME DATA HELPER ---
   ThemeData _buildTheme({
+    required AppTheme theme,
     required Brightness brightness,
     required Color scaffoldBackgroundColor,
     required Color cardColor,
@@ -269,24 +294,80 @@ class ThemeProvider extends ChangeNotifier {
     double appBarElevation = 0,
   }) {
     final isDark = brightness == Brightness.dark;
+    final p = AppThemePersonality.forTheme(theme);
+    final unselectedBg = chipUnselectedBackgroundColorFor(theme);
+    final unselectedText = chipUnselectedTextColorFor(theme);
+    final unselectedBorder = chipBorderColorFor(theme);
+    final baseTextTheme =
+        isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme;
+    final displayTextTheme = baseTextTheme.copyWith(
+      displayLarge: baseTextTheme.displayLarge?.copyWith(
+        fontFamily: p.displayFontFamily,
+        fontWeight: p.displayFontWeight,
+        letterSpacing: p.displayLetterSpacing,
+      ),
+      displayMedium: baseTextTheme.displayMedium?.copyWith(
+        fontFamily: p.displayFontFamily,
+        fontWeight: p.displayFontWeight,
+        letterSpacing: p.displayLetterSpacing,
+      ),
+      displaySmall: baseTextTheme.displaySmall?.copyWith(
+        fontFamily: p.displayFontFamily,
+        fontWeight: p.displayFontWeight,
+        letterSpacing: p.displayLetterSpacing,
+      ),
+      headlineLarge: baseTextTheme.headlineLarge?.copyWith(
+        fontFamily: p.displayFontFamily,
+        fontWeight: p.displayFontWeight,
+        letterSpacing: p.displayLetterSpacing,
+      ),
+      headlineMedium: baseTextTheme.headlineMedium?.copyWith(
+        fontFamily: p.displayFontFamily,
+        fontWeight: p.displayFontWeight,
+        letterSpacing: p.displayLetterSpacing,
+      ),
+      headlineSmall: baseTextTheme.headlineSmall?.copyWith(
+        fontFamily: p.displayFontFamily,
+        fontWeight: p.displayFontWeight,
+        letterSpacing: p.displayLetterSpacing,
+      ),
+      titleLarge: baseTextTheme.titleLarge?.copyWith(
+        fontFamily: p.displayFontFamily,
+        fontWeight: p.displayFontWeight,
+        letterSpacing: p.displayLetterSpacing,
+      ),
+    );
+
+    final navIndicatorColor = isDark
+        ? Color.lerp(colorScheme.primary, Colors.white, 0.15)!
+            .withValues(alpha: 0.35)
+        : colorScheme.primary.withValues(alpha: 0.2);
+
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
       scaffoldBackgroundColor: scaffoldBackgroundColor,
       cardColor: cardColor,
+      textTheme: displayTextTheme,
+      extensions: <ThemeExtension<dynamic>>[p],
       appBarTheme: AppBarTheme(
         foregroundColor: Colors.white,
         elevation: appBarElevation,
         backgroundColor: Colors.transparent,
+        titleTextStyle: p.displayStyle(
+          fontSize: 20,
+          color: Colors.white,
+        ),
       ),
       colorScheme: colorScheme,
       chipTheme: ChipThemeData(
-        backgroundColor: chipUnselectedBackgroundColor,
+        backgroundColor: unselectedBg,
         selectedColor: colorScheme.primary,
         secondarySelectedColor: colorScheme.primary,
         checkmarkColor: colorScheme.onPrimary,
+        shape: p.pillShape(borderColor: unselectedBorder),
         labelStyle: TextStyle(
-          color: chipUnselectedTextColor,
+          color: unselectedText,
           fontWeight: FontWeight.bold,
         ),
         secondaryLabelStyle: TextStyle(
@@ -294,38 +375,57 @@ class ThemeProvider extends ChangeNotifier {
           fontWeight: FontWeight.bold,
         ),
         iconTheme: IconThemeData(
-          color: chipUnselectedTextColor,
+          color: unselectedText,
           size: 16,
         ),
-        side: BorderSide(color: chipBorderColor),
+        side: BorderSide(color: unselectedBorder),
       ),
       cardTheme: CardThemeData(
         color: cardColor,
         elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
-          ),
-        ),
+        shape: p.cardShape(),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: scaffoldBackgroundColor,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
+        shape: p.sheetShape(),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: cardColor,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+        shape: p.dialogShape(),
+        titleTextStyle: p.displayStyle(
+          fontSize: 20,
+          color: isDark ? Colors.white : Colors.black87,
         ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          shape: p.buttonShape(),
+          textStyle: p.ctaTextStyle(fontSize: 15),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: p.buttonShape(),
+          textStyle: p.ctaTextStyle(fontSize: 15),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          shape: p.buttonShape(
+            side: BorderSide(color: p.cardBorderColor, width: p.borderWidth),
+          ),
+          side: BorderSide(color: p.cardBorderColor, width: p.borderWidth),
+        ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: colorScheme.primary,
+        foregroundColor: colorScheme.onPrimary,
+        shape: p.fabShape,
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: cardColor,
-        indicatorColor: isDark
-            ? Color.lerp(colorScheme.primary, Colors.white, 0.15)!.withValues(alpha: 0.35)
-            : colorScheme.primary.withValues(alpha: 0.2),
+        indicatorColor: navIndicatorColor,
+        indicatorShape: p.navIndicatorShape,
         iconTheme: WidgetStateProperty.resolveWith<IconThemeData>((states) {
           if (states.contains(WidgetState.selected)) {
             return IconThemeData(
@@ -351,12 +451,20 @@ class ThemeProvider extends ChangeNotifier {
           );
         }),
       ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: cardColor,
+        indicatorColor: navIndicatorColor,
+        indicatorShape: p.navIndicatorShape,
+      ),
     );
   }
 
   // --- THEME DATA ---
-  ThemeData get themeData => switch (_currentTheme) {
+  ThemeData get themeData => themeDataFor(_currentTheme);
+
+  ThemeData themeDataFor(AppTheme theme) => switch (theme) {
     AppTheme.original => _buildTheme(
+      theme: AppTheme.original,
       brightness: Brightness.light,
       scaffoldBackgroundColor: const Color(0xFFE1F5FE),
       cardColor: Colors.white,
@@ -369,6 +477,7 @@ class ThemeProvider extends ChangeNotifier {
       ),
     ),
     AppTheme.royalPurple => _buildTheme(
+      theme: AppTheme.royalPurple,
       brightness: Brightness.light,
       scaffoldBackgroundColor: const Color(0xFFFAF8F5),
       cardColor: Colors.white,
@@ -383,6 +492,7 @@ class ThemeProvider extends ChangeNotifier {
       ),
     ),
     AppTheme.lipGloss => _buildTheme(
+      theme: AppTheme.lipGloss,
       brightness: Brightness.light,
       scaffoldBackgroundColor: const Color(0xFFFCE8EF),
       cardColor: Colors.white,
@@ -395,6 +505,7 @@ class ThemeProvider extends ChangeNotifier {
       ),
     ),
     AppTheme.jadeEdge => _buildTheme(
+      theme: AppTheme.jadeEdge,
       brightness: Brightness.light,
       scaffoldBackgroundColor: const Color(0xFFE4F7EB),
       cardColor: Colors.white,
@@ -407,6 +518,7 @@ class ThemeProvider extends ChangeNotifier {
       ),
     ),
     AppTheme.lavenderHaze => _buildTheme(
+      theme: AppTheme.lavenderHaze,
       brightness: Brightness.light,
       scaffoldBackgroundColor: const Color(0xFFF5F3FA),
       cardColor: Colors.white,
@@ -420,6 +532,7 @@ class ThemeProvider extends ChangeNotifier {
       ),
     ),
     AppTheme.goldenHour => _buildTheme(
+      theme: AppTheme.goldenHour,
       brightness: Brightness.light,
       scaffoldBackgroundColor: const Color(0xFFFDF8F5),
       cardColor: Colors.white,
@@ -433,6 +546,7 @@ class ThemeProvider extends ChangeNotifier {
       ),
     ),
     AppTheme.darkBlue => _buildTheme(
+      theme: AppTheme.darkBlue,
       brightness: Brightness.dark,
       scaffoldBackgroundColor: const Color(0xFF0B1221),
       cardColor: const Color(0xFF15233D),
@@ -445,6 +559,7 @@ class ThemeProvider extends ChangeNotifier {
       ),
     ),
     AppTheme.dark => _buildTheme(
+      theme: AppTheme.dark,
       brightness: Brightness.dark,
       scaffoldBackgroundColor: const Color(0xFF121212),
       cardColor: const Color(0xFF000000),
@@ -457,6 +572,7 @@ class ThemeProvider extends ChangeNotifier {
       ),
     ),
     AppTheme.electricAmber => _buildTheme(
+      theme: AppTheme.electricAmber,
       brightness: Brightness.dark,
       scaffoldBackgroundColor: const Color(0xFF140D07),
       cardColor: const Color(0xFF1F150D),
@@ -470,6 +586,7 @@ class ThemeProvider extends ChangeNotifier {
       ),
     ),
     AppTheme.cyberPunk => _buildTheme(
+      theme: AppTheme.cyberPunk,
       brightness: Brightness.dark,
       scaffoldBackgroundColor: const Color(0xFF121212),
       cardColor: const Color(0xFF1E1E1E),
@@ -482,6 +599,7 @@ class ThemeProvider extends ChangeNotifier {
       ),
     ),
     AppTheme.beyondDark => _buildTheme(
+      theme: AppTheme.beyondDark,
       brightness: Brightness.dark,
       scaffoldBackgroundColor: const Color(0xFF000000),
       cardColor: const Color(0xFF111111),
@@ -494,6 +612,7 @@ class ThemeProvider extends ChangeNotifier {
       ),
     ),
     AppTheme.velvetDust => _buildTheme(
+      theme: AppTheme.velvetDust,
       brightness: Brightness.dark,
       scaffoldBackgroundColor: const Color(0xFF170B14),
       cardColor: const Color(0xFF24111E),
@@ -507,6 +626,7 @@ class ThemeProvider extends ChangeNotifier {
       ),
     ),
     AppTheme.ePluribus => _buildTheme(
+      theme: AppTheme.ePluribus,
       brightness: Brightness.light,
       scaffoldBackgroundColor: const Color(0xFFF4F6F9),
       cardColor: Colors.white,
@@ -520,6 +640,7 @@ class ThemeProvider extends ChangeNotifier {
       ),
     ),
     AppTheme.elGrito => _buildTheme(
+      theme: AppTheme.elGrito,
       brightness: Brightness.dark,
       scaffoldBackgroundColor: const Color(0xFF0E1512),
       cardColor: const Color(0xFF16221D),
@@ -533,6 +654,7 @@ class ThemeProvider extends ChangeNotifier {
       ),
     ),
     AppTheme.lycheeLily => _buildTheme(
+      theme: AppTheme.lycheeLily,
       brightness: Brightness.light,
       scaffoldBackgroundColor: const Color(0xFFFFF7F4),
       cardColor: Colors.white,
@@ -546,6 +668,7 @@ class ThemeProvider extends ChangeNotifier {
       ),
     ),
     AppTheme.yellowjacket => _buildTheme(
+      theme: AppTheme.yellowjacket,
       brightness: Brightness.dark,
       scaffoldBackgroundColor: const Color(0xFF000000),
       cardColor: const Color(0xFF111113),

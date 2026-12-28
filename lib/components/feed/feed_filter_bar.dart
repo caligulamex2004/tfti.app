@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import '../../theme/app_theme_personality.dart';
 import '../../utils/theme_provider.dart';
 
 enum FeedFilter {
@@ -56,6 +57,7 @@ class FeedFilterBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const filters = FeedFilter.values;
+    final personality = AppThemePersonality.of(context);
 
     return SizedBox(
       height: 55,
@@ -66,6 +68,9 @@ class FeedFilterBar extends StatelessWidget {
         itemBuilder: (context, index) {
           final filter = filters[index];
           final bool isSelected = selectedFilter == filter;
+          final borderColor = isSelected
+              ? themeProvider.pillBackgroundColor
+              : themeProvider.chipBorderColor;
 
           return Padding(
             padding: const EdgeInsets.only(right: 8.0),
@@ -84,14 +89,8 @@ class FeedFilterBar extends StatelessWidget {
               checkmarkColor: themeProvider.pillTextColor,
               selectedColor: themeProvider.pillBackgroundColor,
               backgroundColor: themeProvider.chipUnselectedBackgroundColor,
-              side: BorderSide(
-                color: isSelected
-                    ? themeProvider.pillBackgroundColor
-                    : themeProvider.chipBorderColor,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
+              side: BorderSide(color: borderColor, width: personality.borderWidth),
+              shape: personality.pillShape(borderColor: borderColor),
               onSelected: (bool selected) {
                 if (selected) {
                   HapticFeedback.lightImpact();

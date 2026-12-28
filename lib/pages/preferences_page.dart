@@ -6,11 +6,13 @@ import 'dart:ui';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import 'appearance_page.dart';
 import 'saved_places_page.dart';
 import '../components/feed/feed_filter_bar.dart';
 import '../utils/feed_preferences.dart';
 import '../utils/theme_provider.dart';
 import '../utils/responsive_layout.dart';
+import '../theme/app_theme_personality.dart';
 import '../components/shared/shared_sliver_app_bar.dart';
 import '../services/app_toast.dart';
 import '../services/notification_service.dart';
@@ -31,108 +33,6 @@ class _PreferencesPageState extends State<PreferencesPage> {
     ContactResolver.instance.loadFormatPreferences();
     feedPreferences.load();
   }
-  // Theme metadata for the new visual selector
-  final List<Map<String, dynamic>> _themeOptions = [
-    // --- 8 LIGHT THEMES ---
-    {
-      'name': 'Daylight',
-      'theme': AppTheme.original,
-      'color': Colors.blue,
-      'isDark': false,
-    },
-    {
-      'name': 'Royal',
-      'theme': AppTheme.royalPurple,
-      'color': const Color(0xFF2E1065),
-      'isDark': false,
-    },
-    {
-      'name': 'Lip Gloss',
-      'theme': AppTheme.lipGloss,
-      'color': const Color(0xFFFF9A9E),
-      'isDark': false,
-    },
-    {
-      'name': 'Jade Edge',
-      'theme': AppTheme.jadeEdge,
-      'color': const Color(0xFF1C8D6C),
-      'isDark': false,
-    },
-    {
-      'name': 'Lavender Haze',
-      'theme': AppTheme.lavenderHaze,
-      'color': const Color(0xFF7B61FF),
-      'isDark': false,
-    },
-    {
-      'name': 'Golden Hour',
-      'theme': AppTheme.goldenHour,
-      'color': const Color(0xFFFF7E5F),
-      'isDark': false,
-    },
-    {
-      'name': 'E Pluribus',
-      'theme': AppTheme.ePluribus,
-      'color': const Color(0xFF1E3A63),
-      'isDark': false,
-    },
-    {
-      'name': 'Lychee Lily',
-      'theme': AppTheme.lycheeLily,
-      'color': const Color(0xFFFF6584),
-      'isDark': false,
-    },
-
-    // --- 8 DARK THEMES ---
-    {
-      'name': 'Vigilante',
-      'theme': AppTheme.darkBlue,
-      'color': Colors.blueAccent,
-      'isDark': true,
-    },
-    {
-      'name': 'Midnight Sky',
-      'theme': AppTheme.dark,
-      'color': const Color(0xFF7637F3),
-      'isDark': true,
-    },
-    {
-      'name': 'Electric Amber',
-      'theme': AppTheme.electricAmber,
-      'color': const Color(0xFFFF6D00),
-      'isDark': true,
-    },
-    {
-      'name': 'Knight Beyond',
-      'theme': AppTheme.beyondDark,
-      'color': const Color(0xFFEE0909),
-      'isDark': true,
-    },
-    {
-      'name': 'CyberPunk',
-      'theme': AppTheme.cyberPunk,
-      'color': const Color(0xFF00E5FF),
-      'isDark': true,
-    },
-    {
-      'name': 'Velvet Dust',
-      'theme': AppTheme.velvetDust,
-      'color': const Color(0xFFFF2A7A),
-      'isDark': true,
-    },
-    {
-      'name': 'El Grito',
-      'theme': AppTheme.elGrito,
-      'color': const Color(0xFF228358),
-      'isDark': true,
-    },
-    {
-      'name': 'Yellowjacket',
-      'theme': AppTheme.yellowjacket,
-      'color': const Color(0xFFEAB308),
-      'isDark': true,
-    },
-  ];
 
   Future<void> _toggleNotification(String key, bool newValue) async {
     final user = FirebaseAuth.instance.currentUser;
@@ -154,25 +54,15 @@ class _PreferencesPageState extends State<PreferencesPage> {
     required Widget child,
     required bool isDark,
   }) {
+    final personality = AppThemePersonality.of(context);
+    final shape = personality.cardShape();
+
     return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          if (!isDark)
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-        ],
-        border: Border.all(
-          color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
-        ),
-      ),
+      decoration: personality.cardDecoration(context),
+      foregroundDecoration: ShapeDecoration(shape: shape),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(20),
+        shape: shape,
         clipBehavior: Clip.antiAlias,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -181,17 +71,16 @@ class _PreferencesPageState extends State<PreferencesPage> {
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
               child: Text(
                 title,
-                style: TextStyle(
+                style: personality.displayStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w900,
-                  letterSpacing: -0.5,
                   color: isDark ? Colors.white : Colors.black87,
                 ),
               ),
             ),
             Divider(
               height: 1,
-              color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
+              color: personality.cardBorderColor,
             ),
             child,
           ],
@@ -555,15 +444,16 @@ class _PreferencesPageState extends State<PreferencesPage> {
     required bool isDark,
     required Color primaryColor,
   }) {
+    final personality = AppThemePersonality.of(context);
     return SwitchListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-      secondary: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: iconColor.withValues(alpha: 0.15),
-          shape: BoxShape.circle,
+      secondary: Material(
+        color: iconColor.withValues(alpha: 0.15),
+        shape: personality.medallionShape,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Icon(icon, color: iconColor, size: 20),
         ),
-        child: Icon(icon, color: iconColor, size: 20),
       ),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
       subtitle: Text(
@@ -650,26 +540,29 @@ class _PreferencesPageState extends State<PreferencesPage> {
     required bool isSelected,
     required VoidCallback onTap,
   }) {
+    final personality = AppThemePersonality.of(context);
+    final borderColor = isSelected
+        ? themeProvider.pillBackgroundColor
+        : themeProvider.chipBorderColor;
+    final chipShape = personality.pillShape(
+      borderColor: borderColor,
+      borderWidth: isSelected ? 2 : personality.borderWidth,
+    );
+
     return Material(
       key: key,
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        customBorder: chipShape,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: isSelected
                 ? themeProvider.pillBackgroundColor
                 : themeProvider.chipUnselectedBackgroundColor,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isSelected
-                  ? themeProvider.pillBackgroundColor
-                  : themeProvider.chipBorderColor,
-              width: isSelected ? 2 : 1,
-            ),
+            shape: chipShape,
           ),
           child: Text(
             filter.label,
@@ -686,13 +579,20 @@ class _PreferencesPageState extends State<PreferencesPage> {
     );
   }
 
-  // Modernized Theme & Display Name Selector
+  // Modernized Theme Gallery Launcher & Display Name Selector
   Widget _buildAppearanceSection(bool isDark, Color primaryColor) {
     return ListenableBuilder(
       listenable: Listenable.merge([themeProvider, ContactResolver.instance]),
       builder: (context, child) {
         final miniFormat = ContactResolver.instance.miniProfileFormat;
         final fullFormat = ContactResolver.instance.fullProfileFormat;
+        final personality = themeProvider.personality;
+        final tileShape = personality.buttonShape(
+          side: BorderSide(
+            color: personality.cardBorderColor,
+            width: personality.borderWidth,
+          ),
+        );
 
         return _buildSettingsCard(
           title: "Appearance",
@@ -702,45 +602,112 @@ class _PreferencesPageState extends State<PreferencesPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  "Light Themes",
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.grey.shade500 : Colors.grey.shade600,
+                Material(
+                  key: const Key('preferences_appearance_gallery_tile'),
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  shape: tileShape,
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    customBorder: tileShape,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const AppearancePage(),
+                        ),
+                      );
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: ShapeDecoration(
+                              gradient: themeProvider.appGradient,
+                              shape: personality.medallionShape,
+                            ),
+                            child: Center(
+                              child: Text(
+                                'Aa',
+                                style: personality.displayStyle(
+                                  fontSize: 16,
+                                  color: themeProvider.onGradientColor,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  "Themes & Appearance",
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.bold,
+                                    color: isDark
+                                        ? Colors.white
+                                        : Colors.black87,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  "${personality.displayName} • ${personality.craftTag} (16 themes)",
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: isDark
+                                        ? Colors.grey.shade400
+                                        : Colors.grey.shade600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (var i = 0;
+                                  i < personality.swatchColors.length;
+                                  i++) ...[
+                                if (i > 0) const SizedBox(width: 3),
+                                Container(
+                                  width: 9,
+                                  height: 9,
+                                  decoration: ShapeDecoration(
+                                    color: personality.swatchColors[i],
+                                    shape: personality.medallionShape,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(width: 6),
+                              Icon(
+                                personality.icons.chevronRight,
+                                size: 18,
+                                color: isDark
+                                    ? Colors.grey.shade400
+                                    : Colors.grey.shade600,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: _themeOptions
-                      .where((t) => !t['isDark'])
-                      .map((opt) => _buildThemeChip(opt, isDark, primaryColor))
-                      .toList(),
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  "Dark Themes",
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.grey.shade500 : Colors.grey.shade600,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: _themeOptions
-                      .where((t) => t['isDark'])
-                      .map((opt) => _buildThemeChip(opt, isDark, primaryColor))
-                      .toList(),
-                ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
                 Divider(
                   height: 1,
-                  color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
+                  color: personality.cardBorderColor,
                 ),
                 const SizedBox(height: 20),
                 Text(
@@ -827,26 +794,29 @@ class _PreferencesPageState extends State<PreferencesPage> {
     required bool isSelected,
     required VoidCallback onTap,
   }) {
+    final personality = AppThemePersonality.of(context);
+    final borderColor = isSelected
+        ? themeProvider.pillBackgroundColor
+        : themeProvider.chipBorderColor;
+    final chipShape = personality.pillShape(
+      borderColor: borderColor,
+      borderWidth: isSelected ? 2 : personality.borderWidth,
+    );
+
     return Material(
       key: key,
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        customBorder: chipShape,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: isSelected
                 ? themeProvider.pillBackgroundColor
                 : themeProvider.chipUnselectedBackgroundColor,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isSelected
-                  ? themeProvider.pillBackgroundColor
-                  : themeProvider.chipBorderColor,
-              width: isSelected ? 2 : 1,
-            ),
+            shape: chipShape,
           ),
           child: Text(
             format.label,
@@ -857,68 +827,6 @@ class _PreferencesPageState extends State<PreferencesPage> {
                   ? themeProvider.pillTextColor
                   : themeProvider.chipUnselectedTextColor,
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildThemeChip(
-    Map<String, dynamic> opt,
-    bool isDark,
-    Color primaryColor,
-  ) {
-    final bool isSelected = themeProvider.currentTheme == opt['theme'];
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () => themeProvider.setTheme(opt['theme']),
-        borderRadius: BorderRadius.circular(12),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? themeProvider.pillBackgroundColor
-                : themeProvider.chipUnselectedBackgroundColor,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isSelected
-                  ? themeProvider.pillBackgroundColor
-                  : themeProvider.chipBorderColor,
-              width: isSelected ? 2 : 1,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 12,
-                height: 12,
-                decoration: BoxDecoration(
-                  color: opt['color'] as Color,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: isSelected
-                        ? themeProvider.pillTextColor
-                        : themeProvider.chipBorderColor,
-                    width: isSelected ? 1.5 : 0.5,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                opt['name'],
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                  color: isSelected
-                      ? themeProvider.pillTextColor
-                      : themeProvider.chipUnselectedTextColor,
-                ),
-              ),
-            ],
           ),
         ),
       ),
