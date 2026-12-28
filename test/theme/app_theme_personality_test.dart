@@ -305,5 +305,127 @@ void main() {
 
       await themeProvider.setTheme(AppTheme.original);
     });
+
+    test('Batch 2 (E Pluribus, Jade Edge, El Grito, Electric Amber) fonts and 4-layer tokens are configured', () {
+      const expectedFiles = <String>[
+        'assets/fonts/PlayfairDisplay-Bold.ttf',
+        'assets/fonts/Syne-Bold.ttf',
+        'assets/fonts/Fraunces-Bold.ttf',
+        'assets/fonts/SpaceGrotesk-Bold.ttf',
+      ];
+      for (final path in expectedFiles) {
+        final f = File(path);
+        expect(f.existsSync(), isTrue, reason: '$path must exist');
+        expect(f.lengthSync(), greaterThan(5000));
+      }
+
+      final ePluribus = AppThemePersonality.forTheme(AppTheme.ePluribus);
+      expect(ePluribus.displayFontFamily, 'PlayfairDisplay');
+      expect(ePluribus.shapeStyle, AppThemeShapeStyle.civicTailored);
+      expect(ePluribus.iconFamily, AppThemeIconFamily.outlined);
+      expect(ePluribus.craftAccent, AppThemeCraftAccent.civicLetterpress);
+
+      final jadeEdge = AppThemePersonality.forTheme(AppTheme.jadeEdge);
+      expect(jadeEdge.displayFontFamily, 'Syne');
+      expect(jadeEdge.shapeStyle, AppThemeShapeStyle.carvedBevel);
+      expect(jadeEdge.cardShape(), isA<BeveledRectangleBorder>());
+      expect(jadeEdge.iconFamily, AppThemeIconFamily.sharp);
+      expect(jadeEdge.craftAccent, AppThemeCraftAccent.jadeFacetStep);
+
+      final elGrito = AppThemePersonality.forTheme(AppTheme.elGrito);
+      expect(elGrito.displayFontFamily, 'Fraunces');
+      expect(elGrito.shapeStyle, AppThemeShapeStyle.heritageCraft);
+      expect(elGrito.cardShape(), isA<HeritageCraftBorder>());
+      expect(elGrito.iconFamily, AppThemeIconFamily.outlined);
+      expect(elGrito.craftAccent, AppThemeCraftAccent.heritageGrecaFrieze);
+      expect(elGrito.hasCardGlow, isTrue);
+
+      final electricAmber = AppThemePersonality.forTheme(AppTheme.electricAmber);
+      expect(electricAmber.displayFontFamily, 'SpaceGrotesk');
+      expect(electricAmber.shapeStyle, AppThemeShapeStyle.forgedIndustrial);
+      expect(electricAmber.iconFamily, AppThemeIconFamily.sharp);
+      expect(
+        electricAmber.craftAccent,
+        AppThemeCraftAccent.incandescentCopperRail,
+      );
+      expect(electricAmber.hasCardGlow, isTrue);
+    });
+
+    testWidgets('Batch 2 themes render core components at 360px width without overflow', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final sampleEvent = Event(
+        id: 'b2-test',
+        type: 'event',
+        hostId: 'host-1',
+        title: 'Sunday Heritage Brunch & Art Gallery Walk',
+        location: 'Historic Arts District',
+        details: 'Meet by the fountain',
+        time: DateTime.now().add(const Duration(days: 2)),
+        isPast: false,
+      );
+      const sampleInvite = Invitation(
+        uid: 'u1',
+        eventId: 'b2-test',
+        status: 'pending',
+      );
+
+      for (final theme in const [
+        AppTheme.ePluribus,
+        AppTheme.jadeEdge,
+        AppTheme.elGrito,
+        AppTheme.electricAmber,
+      ]) {
+        await themeProvider.setTheme(theme);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: themeProvider.themeData,
+            home: Scaffold(
+              floatingActionButton: const HomeActionFab(),
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  children: [
+                    FeedFilterBar(
+                      selectedFilter: FeedFilter.vip,
+                      onFilterChanged: (_) {},
+                    ),
+                    EventSummaryCard.fromModel(
+                      event: sampleEvent,
+                      invitation: sampleInvite,
+                      myUid: 'u1',
+                      isLandscape: false,
+                      isSelected: false,
+                      onTap: () {},
+                      onLongPress: () {},
+                    ),
+                    const RpgGlassCard(
+                      title: 'The Vitals',
+                      icon: Icons.calendar_today,
+                      child: Text('Sunday • 11:30 AM'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: '$theme should render without overflow at 360px',
+        );
+      }
+
+      await themeProvider.setTheme(AppTheme.original);
+    });
   });
 }
