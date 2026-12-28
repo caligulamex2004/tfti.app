@@ -427,5 +427,125 @@ void main() {
 
       await themeProvider.setTheme(AppTheme.original);
     });
+
+    test('Batch 3 (Lip Gloss, Lychee Lily, Velvet Dust, Lavender Haze) fonts and 4-layer tokens are configured', () {
+      const expectedFiles = <String>[
+        'assets/fonts/Fredoka-SemiBold.ttf',
+        'assets/fonts/DMSerifDisplay-Regular.ttf',
+        'assets/fonts/CormorantGaramond-Bold.ttf',
+        'assets/fonts/Quicksand-Bold.ttf',
+      ];
+      for (final path in expectedFiles) {
+        final f = File(path);
+        expect(f.existsSync(), isTrue, reason: '$path must exist');
+        expect(f.lengthSync(), greaterThan(5000));
+      }
+
+      final lipGloss = AppThemePersonality.forTheme(AppTheme.lipGloss);
+      expect(lipGloss.displayFontFamily, 'Fredoka');
+      expect(lipGloss.shapeStyle, AppThemeShapeStyle.plushGloss);
+      expect(lipGloss.cardShape(), isA<GlossyPillBorder>());
+      expect(lipGloss.iconFamily, AppThemeIconFamily.rounded);
+      expect(lipGloss.craftAccent, AppThemeCraftAccent.pearlGlossEdge);
+      expect(lipGloss.hasCardGlow, isTrue);
+
+      final lycheeLily = AppThemePersonality.forTheme(AppTheme.lycheeLily);
+      expect(lycheeLily.displayFontFamily, 'DMSerifDisplay');
+      expect(lycheeLily.shapeStyle, AppThemeShapeStyle.botanicalSquircle);
+      expect(lycheeLily.cardShape(), isA<ContinuousRectangleBorder>());
+      expect(lycheeLily.iconFamily, AppThemeIconFamily.rounded);
+      expect(lycheeLily.craftAccent, AppThemeCraftAccent.botanicalRibbon);
+
+      final velvetDust = AppThemePersonality.forTheme(AppTheme.velvetDust);
+      expect(velvetDust.displayFontFamily, 'CormorantGaramond');
+      expect(velvetDust.shapeStyle, AppThemeShapeStyle.loungeEditorial);
+      expect(velvetDust.iconFamily, AppThemeIconFamily.outlined);
+      expect(velvetDust.craftAccent, AppThemeCraftAccent.velvetShimmer);
+      expect(velvetDust.hasCardGlow, isTrue);
+
+      final lavenderHaze = AppThemePersonality.forTheme(AppTheme.lavenderHaze);
+      expect(lavenderHaze.displayFontFamily, 'Quicksand');
+      expect(lavenderHaze.shapeStyle, AppThemeShapeStyle.cloudPillow);
+      expect(lavenderHaze.iconFamily, AppThemeIconFamily.rounded);
+      expect(lavenderHaze.craftAccent, AppThemeCraftAccent.auroraMist);
+      expect(lavenderHaze.hasCardGlow, isTrue);
+    });
+
+    testWidgets('Batch 3 themes render core components at 360px width without overflow', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final sampleEvent = Event(
+        id: 'b3-test',
+        type: 'vibe_check',
+        hostId: 'host-1',
+        title: 'Botanical Patio Tea & Late-Night Dessert Run',
+        location: 'Rose Garden Conservatory',
+        details: 'Vote for your favorite spot',
+        time: DateTime.now().add(const Duration(days: 3)),
+        isPast: false,
+      );
+      const sampleInvite = Invitation(
+        uid: 'u1',
+        eventId: 'b3-test',
+        status: 'pending',
+      );
+
+      for (final theme in const [
+        AppTheme.lipGloss,
+        AppTheme.lycheeLily,
+        AppTheme.velvetDust,
+        AppTheme.lavenderHaze,
+      ]) {
+        await themeProvider.setTheme(theme);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: themeProvider.themeData,
+            home: Scaffold(
+              floatingActionButton: const HomeActionFab(),
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  children: [
+                    FeedFilterBar(
+                      selectedFilter: FeedFilter.thisMonth,
+                      onFilterChanged: (_) {},
+                    ),
+                    EventSummaryCard.fromModel(
+                      event: sampleEvent,
+                      invitation: sampleInvite,
+                      myUid: 'u1',
+                      isLandscape: false,
+                      isSelected: false,
+                      onTap: () {},
+                      onLongPress: () {},
+                    ),
+                    const RpgGlassCard(
+                      title: 'The Vitals',
+                      icon: Icons.calendar_today,
+                      child: Text('Friday • 8:00 PM'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: '$theme should render without overflow at 360px',
+        );
+      }
+
+      await themeProvider.setTheme(AppTheme.original);
+    });
   });
 }

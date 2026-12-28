@@ -46,15 +46,19 @@ class CardBottomBar extends StatelessWidget {
                   size: 20,
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  isVibeCheck ? "Tap to cast your vote" : "Tap to RSVP",
-                  style: TextStyle(
-                    color: typeVisuals.primaryColor,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
+                Expanded(
+                  child: Text(
+                    isVibeCheck ? "Tap to cast your vote" : "Tap to RSVP",
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: typeVisuals.primaryColor,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
                   ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 Icon(
                   icons.arrowForward,
                   color: typeVisuals.primaryColor,
