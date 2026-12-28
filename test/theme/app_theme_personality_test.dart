@@ -547,5 +547,123 @@ void main() {
 
       await themeProvider.setTheme(AppTheme.original);
     });
+
+    test('Batch 4 (Golden Hour, Vigilante, Midnight Sky, Knight Beyond) 4-layer tokens are configured', () {
+      final goldenHour = AppThemePersonality.forTheme(AppTheme.goldenHour);
+      expect(goldenHour.displayFontFamily, 'Fraunces');
+      expect(goldenHour.shapeStyle, AppThemeShapeStyle.editorialWarm);
+      expect(goldenHour.iconFamily, AppThemeIconFamily.rounded);
+      expect(goldenHour.craftAccent, AppThemeCraftAccent.sunsetHorizon);
+      expect(goldenHour.hasCardGlow, isTrue);
+
+      final vigilante = AppThemePersonality.forTheme(AppTheme.darkBlue);
+      expect(vigilante.displayFontFamily, 'SpaceGrotesk');
+      expect(vigilante.shapeStyle, AppThemeShapeStyle.tacticalSharp);
+      expect(vigilante.cardShape(), isA<BeveledRectangleBorder>());
+      expect(vigilante.iconFamily, AppThemeIconFamily.sharp);
+      expect(vigilante.craftAccent, AppThemeCraftAccent.tacticalCobaltRail);
+      expect(vigilante.hasCardGlow, isTrue);
+
+      final midnightSky = AppThemePersonality.forTheme(AppTheme.dark);
+      expect(midnightSky.displayFontFamily, 'Syne');
+      expect(midnightSky.shapeStyle, AppThemeShapeStyle.celestialSmooth);
+      expect(midnightSky.iconFamily, AppThemeIconFamily.outlined);
+      expect(midnightSky.craftAccent, AppThemeCraftAccent.celestialStarline);
+      expect(midnightSky.hasCardGlow, isTrue);
+
+      final knightBeyond = AppThemePersonality.forTheme(AppTheme.beyondDark);
+      expect(knightBeyond.displayFontFamily, 'ChakraPetch');
+      expect(knightBeyond.shapeStyle, AppThemeShapeStyle.cyberChamfer);
+      expect(knightBeyond.cardShape(), isA<CyberHudBorder>());
+      expect(knightBeyond.iconFamily, AppThemeIconFamily.sharp);
+      expect(knightBeyond.craftAccent, AppThemeCraftAccent.crimsonBladeRail);
+      expect(knightBeyond.hasCardGlow, isTrue);
+
+      // Every single one of the 16 themes now has a bundled Display font
+      for (final theme in AppTheme.values) {
+        expect(
+          AppThemePersonality.forTheme(theme).displayFontFamily,
+          isNotNull,
+          reason: '$theme must have a bundled display font family',
+        );
+      }
+    });
+
+    testWidgets('Batch 4 themes render core components at 360px width without overflow', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final sampleEvent = Event(
+        id: 'b4-test',
+        type: 'event',
+        hostId: 'host-1',
+        title: 'Midnight Rooftop Observatory & Cinema Marathon',
+        location: 'Neo-Gotham Lookout Tower',
+        details: 'Bring jackets',
+        time: DateTime.now().add(const Duration(days: 4)),
+        isPast: false,
+      );
+      const sampleInvite = Invitation(
+        uid: 'u1',
+        eventId: 'b4-test',
+        status: 'going',
+      );
+
+      for (final theme in const [
+        AppTheme.goldenHour,
+        AppTheme.darkBlue,
+        AppTheme.dark,
+        AppTheme.beyondDark,
+      ]) {
+        await themeProvider.setTheme(theme);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: themeProvider.themeData,
+            home: Scaffold(
+              floatingActionButton: const HomeActionFab(),
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  children: [
+                    FeedFilterBar(
+                      selectedFilter: FeedFilter.nextWeek,
+                      onFilterChanged: (_) {},
+                    ),
+                    EventSummaryCard.fromModel(
+                      event: sampleEvent,
+                      invitation: sampleInvite,
+                      myUid: 'u1',
+                      isLandscape: false,
+                      isSelected: false,
+                      onTap: () {},
+                      onLongPress: () {},
+                    ),
+                    const RpgGlassCard(
+                      title: 'The Vitals',
+                      icon: Icons.calendar_today,
+                      child: Text('Saturday • 10:00 PM'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: '$theme should render without overflow at 360px',
+        );
+      }
+
+      await themeProvider.setTheme(AppTheme.original);
+    });
   });
 }
