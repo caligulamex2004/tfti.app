@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../../models/event_model.dart';
 import '../../models/invitation_model.dart';
+import '../../theme/app_theme_personality.dart';
 import '../feed/card_hero_banner.dart';
 import '../feed/card_bottom_bar.dart';
 import '../feed/card_landscape_tile.dart';
@@ -60,7 +61,8 @@ class EventSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final personality = AppThemePersonality.of(context);
+    final icons = personality.icons;
 
     final String eventId = event?.id ?? item['id'] ?? '';
     final Map<String, dynamic> data =
@@ -122,24 +124,24 @@ class EventSummaryCard extends StatelessWidget {
           isStartingSoon,
           isPending,
         )) {
-          (true, _, _, _, _) => (Icons.history, Colors.grey.shade600, "Wrapped up"),
-          (_, 'declined', _, _, _) => (Icons.cancel, Colors.redAccent, "Missing out"),
+          (true, _, _, _, _) => (icons.past, Colors.grey.shade600, "Wrapped up"),
+          (_, 'declined', _, _, _) => (icons.declined, Colors.redAccent, "Missing out"),
           (_, _, true, _, _) => (
-            Icons.whatshot,
+            icons.happeningNow,
             Colors.orangeAccent,
             "Happening Now!",
           ),
           (_, _, _, true, _) => (
-            Icons.directions_run,
+            icons.startingSoon,
             Colors.amberAccent,
             "Starting Soon",
           ),
           (_, _, _, _, true) => (
-            isVibeCheck ? Symbols.earthquake : Icons.how_to_vote,
+            isVibeCheck ? Symbols.earthquake : icons.hangoutVote,
             isVibeCheck ? const Color(0xFFF59E0B) : const Color(0xFF3B82F6),
             isVibeCheck ? "Vote Needed" : "Action Needed",
           ),
-          _ => (Icons.check_circle, Colors.greenAccent, "You're going"),
+          _ => (icons.going, Colors.greenAccent, "You're going"),
         };
 
     final Timestamp? lastMsgTime = data['lastMessageAt'] as Timestamp?;
@@ -177,6 +179,8 @@ class EventSummaryCard extends StatelessWidget {
       );
     }
 
+    final cardShape = personality.cardShape();
+
     // Default Hero Card (Portrait & Horizontal Carousel)
     return Container(
       width: isHorizontal ? safeHorizontalWidth : double.infinity,
@@ -185,25 +189,10 @@ class EventSummaryCard extends StatelessWidget {
         right: isHorizontal ? 8 : 0,
         left: isHorizontal ? 8 : 0,
       ),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.12)
-              : Colors.black.withValues(alpha: 0.06),
-          width: 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.1),
-            blurRadius: 15,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
+      decoration: personality.cardDecoration(context),
+      foregroundDecoration: ShapeDecoration(shape: cardShape),
+      child: ClipPath(
+        clipper: ShapeBorderClipper(shape: cardShape),
         child: GestureDetector(
           onLongPress: onLongPress,
           onTap: onTap,

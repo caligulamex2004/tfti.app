@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:material_symbols_icons/symbols.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -21,6 +20,7 @@ import 'pages/account_page.dart';
 import 'firebase_options.dart';
 import 'utils/feed_preferences.dart';
 import 'utils/theme_provider.dart';
+import 'theme/app_theme_personality.dart';
 import 'services/user_cache_repository.dart';
 import 'services/contact_resolver.dart';
 import 'services/web_update_service.dart';
@@ -407,6 +407,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final isWide = context.isWideScreen;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final personality = AppThemePersonality.of(context);
+    final icons = personality.icons;
 
     // Use new smart variable to show the badge
     final showBadge =
@@ -444,6 +446,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                         ),
                         labelType: NavigationRailLabelType.all,
                         useIndicator: true,
+                        indicatorShape: personality.navIndicatorShape,
                         indicatorColor: isDark
                             ? Color.lerp(
                                 Theme.of(context).colorScheme.primary,
@@ -460,21 +463,31 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                               backgroundColor:
                                   Theme.of(context).colorScheme.secondary,
                               smallSize: 8,
-                              child: const Icon(Symbols.cottage),
+                              child: Icon(icons.home),
+                            ),
+                            selectedIcon: Badge(
+                              isLabelVisible: showBadge,
+                              backgroundColor:
+                                  Theme.of(context).colorScheme.secondary,
+                              smallSize: 8,
+                              child: Icon(icons.homeSelected),
                             ),
                             label: const Text("Home"),
                           ),
-                          const NavigationRailDestination(
-                            icon: Icon(Icons.supervised_user_circle_outlined),
-                            label: Text("Teams"),
+                          NavigationRailDestination(
+                            icon: Icon(icons.teams),
+                            selectedIcon: Icon(icons.teamsSelected),
+                            label: const Text("Teams"),
                           ),
-                          const NavigationRailDestination(
-                            icon: Icon(Symbols.group),
-                            label: Text("Squad"),
+                          NavigationRailDestination(
+                            icon: Icon(icons.squad),
+                            selectedIcon: Icon(icons.squadSelected),
+                            label: const Text("Squad"),
                           ),
-                          const NavigationRailDestination(
-                            icon: Icon(Symbols.account_circle),
-                            label: Text("Account"),
+                          NavigationRailDestination(
+                            icon: Icon(icons.account),
+                            selectedIcon: Icon(icons.accountSelected),
+                            label: const Text("Account"),
                           ),
                         ],
                       ),
@@ -512,20 +525,30 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                         backgroundColor:
                             Theme.of(context).colorScheme.secondary,
                         smallSize: 8,
-                        child: const Icon(Symbols.cottage),
+                        child: Icon(icons.home),
+                      ),
+                      selectedIcon: Badge(
+                        isLabelVisible: showBadge,
+                        backgroundColor:
+                            Theme.of(context).colorScheme.secondary,
+                        smallSize: 8,
+                        child: Icon(icons.homeSelected),
                       ),
                       label: "Home",
                     ),
-                    const NavigationDestination(
-                      icon: Icon(Icons.supervised_user_circle_outlined),
+                    NavigationDestination(
+                      icon: Icon(icons.teams),
+                      selectedIcon: Icon(icons.teamsSelected),
                       label: "Teams",
                     ),
-                    const NavigationDestination(
-                      icon: Icon(Symbols.group),
+                    NavigationDestination(
+                      icon: Icon(icons.squad),
+                      selectedIcon: Icon(icons.squadSelected),
                       label: "Squad",
                     ),
-                    const NavigationDestination(
-                      icon: Icon(Symbols.account_circle),
+                    NavigationDestination(
+                      icon: Icon(icons.account),
+                      selectedIcon: Icon(icons.accountSelected),
                       label: "Account",
                     ),
                   ],

@@ -11,6 +11,7 @@ import '../components/feed/feed_filter_bar.dart';
 import '../utils/feed_preferences.dart';
 import '../utils/theme_provider.dart';
 import '../utils/responsive_layout.dart';
+import '../theme/app_theme_personality.dart';
 import '../components/shared/shared_sliver_app_bar.dart';
 import '../services/app_toast.dart';
 import '../services/notification_service.dart';
@@ -154,25 +155,15 @@ class _PreferencesPageState extends State<PreferencesPage> {
     required Widget child,
     required bool isDark,
   }) {
+    final personality = AppThemePersonality.of(context);
+    final shape = personality.cardShape();
+
     return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          if (!isDark)
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-        ],
-        border: Border.all(
-          color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
-        ),
-      ),
+      decoration: personality.cardDecoration(context),
+      foregroundDecoration: ShapeDecoration(shape: shape),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(20),
+        shape: shape,
         clipBehavior: Clip.antiAlias,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -181,17 +172,16 @@ class _PreferencesPageState extends State<PreferencesPage> {
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
               child: Text(
                 title,
-                style: TextStyle(
+                style: personality.displayStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w900,
-                  letterSpacing: -0.5,
                   color: isDark ? Colors.white : Colors.black87,
                 ),
               ),
             ),
             Divider(
               height: 1,
-              color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
+              color: personality.cardBorderColor,
             ),
             child,
           ],
@@ -555,15 +545,16 @@ class _PreferencesPageState extends State<PreferencesPage> {
     required bool isDark,
     required Color primaryColor,
   }) {
+    final personality = AppThemePersonality.of(context);
     return SwitchListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-      secondary: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: iconColor.withValues(alpha: 0.15),
-          shape: BoxShape.circle,
+      secondary: Material(
+        color: iconColor.withValues(alpha: 0.15),
+        shape: personality.medallionShape,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Icon(icon, color: iconColor, size: 20),
         ),
-        child: Icon(icon, color: iconColor, size: 20),
       ),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
       subtitle: Text(
@@ -650,26 +641,29 @@ class _PreferencesPageState extends State<PreferencesPage> {
     required bool isSelected,
     required VoidCallback onTap,
   }) {
+    final personality = AppThemePersonality.of(context);
+    final borderColor = isSelected
+        ? themeProvider.pillBackgroundColor
+        : themeProvider.chipBorderColor;
+    final chipShape = personality.pillShape(
+      borderColor: borderColor,
+      borderWidth: isSelected ? 2 : personality.borderWidth,
+    );
+
     return Material(
       key: key,
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        customBorder: chipShape,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: isSelected
                 ? themeProvider.pillBackgroundColor
                 : themeProvider.chipUnselectedBackgroundColor,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isSelected
-                  ? themeProvider.pillBackgroundColor
-                  : themeProvider.chipBorderColor,
-              width: isSelected ? 2 : 1,
-            ),
+            shape: chipShape,
           ),
           child: Text(
             filter.label,
@@ -827,26 +821,29 @@ class _PreferencesPageState extends State<PreferencesPage> {
     required bool isSelected,
     required VoidCallback onTap,
   }) {
+    final personality = AppThemePersonality.of(context);
+    final borderColor = isSelected
+        ? themeProvider.pillBackgroundColor
+        : themeProvider.chipBorderColor;
+    final chipShape = personality.pillShape(
+      borderColor: borderColor,
+      borderWidth: isSelected ? 2 : personality.borderWidth,
+    );
+
     return Material(
       key: key,
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        customBorder: chipShape,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: isSelected
                 ? themeProvider.pillBackgroundColor
                 : themeProvider.chipUnselectedBackgroundColor,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isSelected
-                  ? themeProvider.pillBackgroundColor
-                  : themeProvider.chipBorderColor,
-              width: isSelected ? 2 : 1,
-            ),
+            shape: chipShape,
           ),
           child: Text(
             format.label,

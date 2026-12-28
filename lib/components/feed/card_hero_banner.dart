@@ -7,6 +7,7 @@ import 'default_event_banner.dart';
 import '../../models/user_profile.dart';
 import '../../services/contact_resolver.dart';
 import '../../services/user_cache_repository.dart';
+import '../../theme/app_theme_personality.dart';
 
 /// The 16:9 hero image banner with date badge, status pill, title, location and host pill.
 class CardHeroBanner extends StatelessWidget {
@@ -49,6 +50,8 @@ class CardHeroBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final personality = AppThemePersonality.of(context);
+    final icons = personality.icons;
     final bool hasCustomBanner =
         bannerUrl != null && bannerUrl!.isNotEmpty;
 
@@ -144,17 +147,17 @@ class CardHeroBanner extends StatelessWidget {
                 horizontal: 12,
                 vertical: 6,
               ),
-              decoration: BoxDecoration(
-                color: isPending
-                    ? statusColor
-                    : Colors.black.withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(20),
-                border: isPending
-                    ? null
-                    : Border.all(
-                        color: statusColor.withValues(alpha: 0.5),
-                      ),
-              ),
+                decoration: ShapeDecoration(
+                  color: isPending
+                      ? statusColor
+                      : Colors.black.withValues(alpha: 0.6),
+                  shape: personality.pillShape(
+                    borderColor: isPending
+                        ? null
+                        : statusColor.withValues(alpha: 0.5),
+                    borderWidth: 1.0,
+                  ),
+                ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -266,11 +269,9 @@ class CardHeroBanner extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: personality.displayStyle(
                     color: Colors.white,
                     fontSize: 26,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.5,
                     height: 1.1,
                   ),
                   maxLines: 2,
@@ -279,8 +280,8 @@ class CardHeroBanner extends StatelessWidget {
                 const SizedBox(height: 4),
                 Row(
                   children: [
-                    const Icon(
-                      Icons.location_on,
+                    Icon(
+                      icons.location,
                       color: Colors.white70,
                       size: 14,
                     ),

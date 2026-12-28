@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../theme/app_theme_personality.dart';
+
 class InfoCard extends StatelessWidget {
   final String title;
   final IconData icon;
@@ -22,65 +24,57 @@ class InfoCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = Theme.of(context).colorScheme.primary;
+    final personality = AppThemePersonality.of(context);
+    final shape = personality.cardShape();
 
     return Container(
       margin: margin ?? const EdgeInsets.only(bottom: 24, left: 20, right: 20),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
-          width: 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
-            child: Row(
-              children: [
-                Material(
-                  color: primaryColor.withValues(alpha: 0.15),
-                  shape: const CircleBorder(),
-                  child: InkWell(
-                    onTap: onIconTap,
-                    customBorder: const CircleBorder(),
-                    child: Padding(
-                      padding: const EdgeInsets.all(7.0),
-                      child: Icon(icon, color: primaryColor, size: 18),
+      decoration: personality.cardDecoration(context),
+      foregroundDecoration: ShapeDecoration(shape: shape),
+      child: ClipPath(
+        clipper: ShapeBorderClipper(shape: shape),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+              child: Row(
+                children: [
+                  Material(
+                    color: primaryColor.withValues(alpha: 0.15),
+                    shape: personality.medallionShape,
+                    child: InkWell(
+                      onTap: onIconTap,
+                      customBorder: personality.medallionShape,
+                      child: Padding(
+                        padding: const EdgeInsets.all(7.0),
+                        child: Icon(icon, color: primaryColor, size: 18),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    title.toUpperCase(),
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 0.8,
-                      color: isDark ? Colors.white : Colors.black87,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      title.toUpperCase(),
+                      style: personality.displayStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.8,
+                        color: isDark ? Colors.white : Colors.black87,
+                      ),
                     ),
                   ),
-                ),
-                ?trailing,
-              ],
+                  ?trailing,
+                ],
+              ),
             ),
-          ),
-          Divider(
-            height: 1,
-            color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
-          ),
-          Padding(padding: const EdgeInsets.all(20), child: child),
-        ],
+            Divider(
+              height: 1,
+              color: personality.cardBorderColor,
+            ),
+            Padding(padding: const EdgeInsets.all(20), child: child),
+          ],
+        ),
       ),
     );
   }

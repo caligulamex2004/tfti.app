@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'last_message_avatar.dart';
+import '../../theme/app_theme_personality.dart';
 import '../../utils/event_type_visuals.dart';
 
 /// The bottom bar of the EventSummaryCard showing RSVP actions or the chat snippet.
@@ -28,6 +29,7 @@ class CardBottomBar extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = Theme.of(context).colorScheme.primary;
     final typeVisuals = EventTypeVisuals.forType(isVibeCheck: isVibeCheck);
+    final icons = AppThemePersonality.of(context).icons;
 
     return Container(
       color: Theme.of(context).cardColor,
@@ -39,7 +41,7 @@ class CardBottomBar extends StatelessWidget {
           ? Row(
               children: [
                 Icon(
-                  isVibeCheck ? Symbols.earthquake : Icons.how_to_vote,
+                  isVibeCheck ? Symbols.earthquake : icons.hangoutVote,
                   color: typeVisuals.primaryColor,
                   size: 20,
                 ),
@@ -54,7 +56,7 @@ class CardBottomBar extends StatelessWidget {
                 ),
                 const Spacer(),
                 Icon(
-                  Icons.arrow_forward,
+                  icons.arrowForward,
                   color: typeVisuals.primaryColor,
                   size: 16,
                 ),
@@ -76,7 +78,7 @@ class CardBottomBar extends StatelessWidget {
                   Container(
                     margin: const EdgeInsets.only(right: 12),
                     child: Icon(
-                      Icons.chat_bubble_outline,
+                      icons.chat,
                       size: 16,
                       color: isDark
                           ? Colors.grey.shade600

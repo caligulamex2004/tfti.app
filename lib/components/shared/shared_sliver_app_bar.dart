@@ -1,5 +1,7 @@
 import 'dart:ui';
 import 'package:material_ui/material_ui.dart';
+import '../../theme/app_theme_craft.dart';
+import '../../theme/app_theme_personality.dart';
 import '../../utils/responsive_layout.dart';
 import '../../utils/theme_provider.dart';
 
@@ -36,6 +38,8 @@ class SharedSliverAppBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colorScheme = Theme.of(context).colorScheme;
+    final personality = AppThemePersonality.of(context);
     final bool hasCustomBg = background != null;
     final Color titleColor =
         expandedTitleColor ??
@@ -137,10 +141,9 @@ class SharedSliverAppBar extends StatelessWidget {
                         opacity: collapsedOpacity,
                         child: Text(
                           collapsedTitle,
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: -0.5,
+                          style: personality.displayStyle(
                             fontSize: 18,
+                            fontWeight: FontWeight.bold,
                             color: isDark ? Colors.white : Colors.black87,
                           ),
                           maxLines: 1,
@@ -194,12 +197,10 @@ class SharedSliverAppBar extends StatelessWidget {
                           ],
                           Text(
                             title,
-                            style: TextStyle(
+                            style: personality.displayStyle(
                               fontSize: 32,
-                              fontWeight: FontWeight.w900,
                               color: titleColor,
                               height: 1.1,
-                              letterSpacing: -0.5,
                               shadows: [
                                 if (!hasCustomBg || expandedTitleColor != null)
                                   const Shadow(
@@ -269,6 +270,20 @@ class SharedSliverAppBar extends StatelessWidget {
                         ),
                       ),
                     ),
+
+                  // Layer 4: Signature craft trim along the bottom AppBar edge
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: SliverAppBarCraftTrim(
+                      accent: personality.craftAccent,
+                      primaryColor: colorScheme.primary,
+                      secondaryColor: colorScheme.secondary,
+                      tertiaryColor: colorScheme.tertiary,
+                      isDark: isDark,
+                    ),
+                  ),
                 ],
               );
             },

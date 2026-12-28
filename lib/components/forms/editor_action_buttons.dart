@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../theme/app_theme_personality.dart';
 import '../../utils/theme_provider.dart';
 
 class EditorActionButtons extends StatelessWidget {
@@ -24,6 +25,8 @@ class EditorActionButtons extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final primaryColor = Theme.of(context).colorScheme.primary;
+    final personality = AppThemePersonality.of(context);
+    final icons = personality.icons;
 
     return Column(
       children: [
@@ -35,13 +38,14 @@ class EditorActionButtons extends StatelessWidget {
             style: ElevatedButton.styleFrom(
               backgroundColor: primaryColor,
               foregroundColor: themeProvider.onPrimaryColor,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
+              shape: personality.buttonShape(),
             ),
             child: Text(
               submitText,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+              style: personality.ctaTextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w900,
+              ),
             ),
           ),
         ),
@@ -49,7 +53,7 @@ class EditorActionButtons extends StatelessWidget {
           const SizedBox(height: 16),
           TextButton.icon(
             onPressed: (isPast || isLoading) ? null : onDelete,
-            icon: const Icon(Icons.delete_forever, color: Colors.red),
+            icon: Icon(icons.delete, color: Colors.red),
             label: const Text(
               "Delete Hangout",
               style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
