@@ -1,6 +1,14 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tftiapp/components/feed/feed_filter_bar.dart';
+import 'package:tftiapp/components/feed/home_action_fab.dart';
+import 'package:tftiapp/components/shared/event_summary_card.dart';
+import 'package:tftiapp/components/shared/rpg_glass_card.dart';
+import 'package:tftiapp/models/event_model.dart';
+import 'package:tftiapp/models/invitation_model.dart';
 import 'package:tftiapp/theme/app_theme_borders.dart';
 import 'package:tftiapp/theme/app_theme_craft.dart';
 import 'package:tftiapp/theme/app_theme_icons.dart';
@@ -176,6 +184,126 @@ void main() {
       );
 
       expect(tester.takeException(), isNull);
+    });
+
+    test('Batch 1 (Daylight, Royal, CyberPunk, Yellowjacket) fonts and 4-layer tokens are configured', () {
+      const expectedFiles = <String>[
+        'assets/fonts/PlusJakartaSans-ExtraBold.ttf',
+        'assets/fonts/Cinzel-Bold.ttf',
+        'assets/fonts/Orbitron-Bold.ttf',
+        'assets/fonts/ChakraPetch-Bold.ttf',
+      ];
+      for (final path in expectedFiles) {
+        final f = File(path);
+        expect(f.existsSync(), isTrue, reason: '$path must exist');
+        expect(f.lengthSync(), greaterThan(5000));
+      }
+
+      final daylight = AppThemePersonality.forTheme(AppTheme.original);
+      expect(daylight.displayFontFamily, 'PlusJakartaSans');
+      expect(daylight.shapeStyle, AppThemeShapeStyle.modernSoft);
+      expect(daylight.iconFamily, AppThemeIconFamily.rounded);
+      expect(daylight.craftAccent, AppThemeCraftAccent.glassHairline);
+
+      final royal = AppThemePersonality.forTheme(AppTheme.royalPurple);
+      expect(royal.displayFontFamily, 'Cinzel');
+      expect(royal.shapeStyle, AppThemeShapeStyle.gildedEditorial);
+      expect(royal.cardShape(), isA<GildedCrestBorder>());
+      expect(royal.iconFamily, AppThemeIconFamily.outlined);
+      expect(royal.craftAccent, AppThemeCraftAccent.gildedCrownFrieze);
+
+      final cyber = AppThemePersonality.forTheme(AppTheme.cyberPunk);
+      expect(cyber.displayFontFamily, 'Orbitron');
+      expect(cyber.shapeStyle, AppThemeShapeStyle.cyberChamfer);
+      expect(cyber.cardShape(), isA<CyberHudBorder>());
+      expect(cyber.iconFamily, AppThemeIconFamily.sharp);
+      expect(cyber.craftAccent, AppThemeCraftAccent.cyberScanline);
+      expect(cyber.hasCardGlow, isTrue);
+
+      final yellowjacket = AppThemePersonality.forTheme(AppTheme.yellowjacket);
+      expect(yellowjacket.displayFontFamily, 'ChakraPetch');
+      expect(yellowjacket.shapeStyle, AppThemeShapeStyle.tacticalSharp);
+      expect(yellowjacket.cardShape(), isA<BeveledRectangleBorder>());
+      expect(yellowjacket.iconFamily, AppThemeIconFamily.sharp);
+      expect(yellowjacket.craftAccent, AppThemeCraftAccent.hazardRail);
+      expect(yellowjacket.hasCardGlow, isTrue);
+    });
+
+    testWidgets('Batch 1 themes render core components at 360px width without overflow', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final sampleEvent = Event(
+        id: 'b1-test',
+        type: 'event',
+        hostId: 'host-1',
+        title: 'Saturday Rooftop Hangout With The Entire Squad',
+        location: 'Downtown Sky Lounge',
+        details: 'Bring good energy',
+        time: DateTime.now().add(const Duration(days: 1)),
+        isPast: false,
+      );
+      const sampleInvite = Invitation(
+        uid: 'u1',
+        eventId: 'b1-test',
+        status: 'going',
+      );
+
+      for (final theme in const [
+        AppTheme.original,
+        AppTheme.royalPurple,
+        AppTheme.cyberPunk,
+        AppTheme.yellowjacket,
+      ]) {
+        await themeProvider.setTheme(theme);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: themeProvider.themeData,
+            home: Scaffold(
+              floatingActionButton: const HomeActionFab(),
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  children: [
+                    FeedFilterBar(
+                      selectedFilter: FeedFilter.thisWeek,
+                      onFilterChanged: (_) {},
+                    ),
+                    EventSummaryCard.fromModel(
+                      event: sampleEvent,
+                      invitation: sampleInvite,
+                      myUid: 'u1',
+                      isLandscape: false,
+                      isSelected: false,
+                      onTap: () {},
+                      onLongPress: () {},
+                    ),
+                    const RpgGlassCard(
+                      title: 'The Vitals',
+                      icon: Icons.calendar_today,
+                      child: Text('Saturday • 7:00 PM'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: '$theme should render without overflow at 360px',
+        );
+      }
+
+      await themeProvider.setTheme(AppTheme.original);
     });
   });
 }
