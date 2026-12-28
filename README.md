@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/Firebase-Auth_%7C_Firestore_%7C_FCM_%7C_Storage_%7C_Hosting-FFCA28?logo=firebase&logoColor=black" alt="Firebase" />
   <img src="https://img.shields.io/badge/Google_Maps-Places_API-4285F4?logo=googlemaps&logoColor=white" alt="Google Maps" />
   <img src="https://img.shields.io/badge/Platforms-iOS_15%2B_%7C_Android_5.0%2B_%7C_Web-brightgreen" alt="Platforms" />
-  <img src="https://img.shields.io/badge/Tests-399_Passing-success" alt="Tests" />
+  <img src="https://img.shields.io/badge/Tests-430_Passing-success" alt="Tests" />
   <img src="https://img.shields.io/badge/License-Proprietary-blue" alt="License" />
 </p>
 
@@ -103,7 +103,8 @@ A multi-layered defense system that blocks random phone scraping and unsolicited
 ### 6. Recurring Seasons
 - **Ongoing Leagues & Hangouts**: Set up recurring event series (seasons) with automated scheduling and co-host administrative privileges.
 
-### 7. Adaptive UI & Smart Badges
+### 7. Adaptive UI, 4-Layer Theme Personalities & Smart Badges
+- **16 Handcrafted 4-Layer Theme Personalities (`AppearancePage`):** Dedicated Light/Dark Appearance Gallery showcasing 16 themes (8 Light + 8 Dark) with dual miniature live previews (*Home Feed* + *Hangout Card*). Each theme transforms across 4 layers via `AppThemePersonality` (`ThemeExtension`): geometry & custom-painted borders (`GildedCrestBorder`, `CyberHudBorder`, `HeritageCraftBorder`, `GlossyPillBorder`), 12 bundled offline Display fonts, semantic icon geometry (`Rounded` / `Sharp` / `Outlined`), and signature `SharedSliverAppBar` craft trims.
 - **Orientation & Multi-Window Support**: Seamlessly transitions between a portrait bottom `NavigationBar` with single-column feed and a landscape `NavigationRail` with dual-pane split screens for foldables and tablets.
 - **Ghost Badge Prevention**: App badge counters cross-reference real-time RSVP deadlines to eliminate phantom unread notification badges.
 - **Unified Top-Anchored Toast Banners (`AppToast`)**: Centralized, context-free notification service rendering semantic (`success`, `error`, `warning`, `info`) and actionable top-anchored toast banners via `InAppNotificationToastWrapper` across all pages and flows.
@@ -177,6 +178,7 @@ flowchart TD
 ```text
 tftiapp/
 ├── assets/
+│   ├── fonts/                    # 12 curated offline Google Display TTF fonts
 │   └── icon/                     # App launcher icons and splash assets
 ├── functions/                    # Cloud Functions for Firebase triggers, FCM & Places API proxy
 ├── lib/
@@ -198,6 +200,7 @@ tftiapp/
 │   │   ├── squad_page.dart       # Squad requests, friend list, circles, and QR scanner
 │   │   └── vibe_check_editor_page.dart # Democratic polling setup wizard
 │   ├── services/                 # AppToast, FriendService, UserService, PlaceService, FeedService
+│   ├── theme/                    # 4-layer AppThemePersonality engine, custom borders, icons & craft trims
 │   ├── utils/                    # AuthService, EventService, CalendarExportHelper, PhoneFormatter
 │   ├── firebase_options.dart     # Firebase Flutter configuration
 │   └── main.dart                 # App entry point, MainShell, orientation listener
@@ -289,11 +292,11 @@ tftiapp/
 
 ## 🧪 Testing & Quality Assurance
 
-This codebase enforces strict automated testing for logic, models, privacy controls, UI components, responsive layouts, backend RSVP/notification/security handlers, and web store compliance. **399 automated tests** (384 Flutter + 15 Cloud Functions) run across the test suites with 100% pass rate.
+This codebase enforces strict automated testing for logic, models, privacy controls, UI components, responsive layouts, backend RSVP/notification/security handlers, and web store compliance. **430 automated tests** (415 Flutter + 15 Cloud Functions) run across the test suites with 100% pass rate.
 
 ### Run the Test Suite
 ```bash
-# Flutter unit, widget, and compliance tests (384 tests)
+# Flutter unit, widget, and compliance tests (415 tests)
 flutter test
 
 # Cloud Functions unit tests (15 tests)
@@ -332,7 +335,7 @@ flutter analyze
   - `calendar_export_helper_test.dart`: Google Calendar template URL construction, ISO timestamp formatting, and special character/emoji encoding.
   - `phone_formatter_test.dart`: Local and international beautification logic.
   - `feed_filter_utils_test.dart` & `feed_service_test.dart`: Feed sorting, circle filtering, and empty-state handling.
-  - `theme_provider_test.dart`: Dynamic palette brightness, contrast, and theme persistence.
+  - `theme_provider_test.dart`, `app_theme_personality_test.dart`, & `appearance_page_test.dart`: Dynamic palette brightness, contrast, 4-layer shape/font/icon/craft tokens, 16-theme `360px`/`430px`/`1200px` overflow stress tests, and Appearance Gallery persistence.
   - `user_cache_repository_test.dart`: Memory and SharedPreferences cache eviction and TTL management.
 - **Web & Compliance Tests (`test/web/`)**:
   - `web_assets_test.dart`: Automated verification ensuring `privacy.html`, `terms.html`, `support.html`, `delete-account.html`, `manifest.json`, favicons, `cors.json` storage headers, and `firebase.json` hosting rewrites exist, parse cleanly, and satisfy Apple App Store & Google Play requirements.

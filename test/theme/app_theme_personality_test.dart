@@ -5,8 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tftiapp/components/feed/feed_filter_bar.dart';
 import 'package:tftiapp/components/feed/home_action_fab.dart';
+import 'package:tftiapp/components/forms/editor_action_buttons.dart';
 import 'package:tftiapp/components/shared/event_summary_card.dart';
+import 'package:tftiapp/components/shared/info_card.dart';
 import 'package:tftiapp/components/shared/rpg_glass_card.dart';
+import 'package:tftiapp/components/shared/shared_sliver_app_bar.dart';
+import 'package:tftiapp/components/shared/tcg_profile_card.dart';
 import 'package:tftiapp/models/event_model.dart';
 import 'package:tftiapp/models/invitation_model.dart';
 import 'package:tftiapp/theme/app_theme_borders.dart';
@@ -661,6 +665,177 @@ void main() {
           isNull,
           reason: '$theme should render without overflow at 360px',
         );
+      }
+
+      await themeProvider.setTheme(AppTheme.original);
+    });
+
+    test('All 16 themes have unique craft accents, valid bundled fonts, and preserved enum ordinals', () {
+      const allFontFiles = <String, String>{
+        'PlusJakartaSans': 'assets/fonts/PlusJakartaSans-ExtraBold.ttf',
+        'Cinzel': 'assets/fonts/Cinzel-Bold.ttf',
+        'Orbitron': 'assets/fonts/Orbitron-Bold.ttf',
+        'ChakraPetch': 'assets/fonts/ChakraPetch-Bold.ttf',
+        'PlayfairDisplay': 'assets/fonts/PlayfairDisplay-Bold.ttf',
+        'Syne': 'assets/fonts/Syne-Bold.ttf',
+        'Fraunces': 'assets/fonts/Fraunces-Bold.ttf',
+        'SpaceGrotesk': 'assets/fonts/SpaceGrotesk-Bold.ttf',
+        'Fredoka': 'assets/fonts/Fredoka-SemiBold.ttf',
+        'DMSerifDisplay': 'assets/fonts/DMSerifDisplay-Regular.ttf',
+        'CormorantGaramond': 'assets/fonts/CormorantGaramond-Bold.ttf',
+        'Quicksand': 'assets/fonts/Quicksand-Bold.ttf',
+      };
+
+      for (final entry in allFontFiles.entries) {
+        final file = File(entry.value);
+        expect(file.existsSync(), isTrue, reason: '${entry.value} must exist');
+        expect(file.lengthSync(), greaterThan(5000));
+      }
+
+      final usedFonts = <String>{};
+      final usedCraftAccents = <AppThemeCraftAccent>{};
+
+      for (var i = 0; i < AppTheme.values.length; i++) {
+        final theme = AppTheme.values[i];
+        expect(theme.index, i);
+        final p = AppThemePersonality.forTheme(theme);
+        expect(allFontFiles.containsKey(p.displayFontFamily), isTrue);
+        usedFonts.add(p.displayFontFamily!);
+        usedCraftAccents.add(p.craftAccent);
+      }
+
+      // All 12 bundled fonts are used and every theme has its own craft accent
+      expect(usedFonts.length, allFontFiles.length);
+      expect(usedCraftAccents.length, AppTheme.values.length);
+    });
+
+    testWidgets('Full 16-theme cross-viewport stress test (360px narrow, 430px portrait, 1200px wide)', (
+      tester,
+    ) async {
+      final sampleEvent = Event(
+        id: 'matrix-test',
+        type: 'event',
+        hostId: 'host-1',
+        title: 'Squad Championship Watch Party & Late-Night Tacos',
+        location: 'Grand Rooftop Terrace, Downtown',
+        details: 'RSVP before Friday night!',
+        time: DateTime.now().add(const Duration(days: 2)),
+        isPast: false,
+      );
+      const sampleInvite = Invitation(
+        uid: 'u1',
+        eventId: 'matrix-test',
+        status: 'pending',
+      );
+
+      Future<void> pumpShowcaseAt(Size size, AppTheme theme) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        await themeProvider.setTheme(theme);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: themeProvider.themeData,
+            home: Scaffold(
+              floatingActionButton: const HomeActionFab(),
+              body: CustomScrollView(
+                slivers: [
+                  const SharedSliverAppBar(
+                    title: 'My Feed',
+                    collapsedTitle: 'My Feed',
+                    subtitle: 'Upcoming Plans',
+                    expandedHeight: 150,
+                    hasBackButton: false,
+                  ),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        children: [
+                          FeedFilterBar(
+                            selectedFilter: FeedFilter.thisWeek,
+                            onFilterChanged: (_) {},
+                          ),
+                          EventSummaryCard.fromModel(
+                            event: sampleEvent,
+                            invitation: sampleInvite,
+                            myUid: 'u1',
+                            isLandscape: size.width >= 840,
+                            isSelected: false,
+                            onTap: () {},
+                            onLongPress: () {},
+                          ),
+                          const RpgGlassCard(
+                            title: 'The Vitals',
+                            icon: Icons.calendar_today,
+                            child: Text('Saturday • 7:00 PM'),
+                          ),
+                          const InfoCard(
+                            title: 'Squad Intel',
+                            icon: Icons.info_outline,
+                            child: Text('Street parking around back.'),
+                          ),
+                          const TcgProfileCard(
+                            displayName: 'Alex Sanchez',
+                            username: 'alex_s',
+                            statusText: 'Ready for hangouts',
+                            hp: 240,
+                            mana: 180,
+                            originDate: 'Joined Oct 2026',
+                            showPhone: false,
+                            displayPhone: '',
+                            avatarColor: Colors.deepPurple,
+                            isSelf: true,
+                          ),
+                          const SizedBox(height: 16),
+                          EditorActionButtons(
+                            isEditing: false,
+                            isMainHost: true,
+                            isPast: false,
+                            isLoading: false,
+                            submitText: 'Send Invite',
+                            onSubmit: () {},
+                            onDelete: () {},
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: '$theme overflowed at ${size.width.toInt()}x${size.height.toInt()}',
+        );
+      }
+
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      // Narrow 360px across ALL 16 themes
+      for (final theme in AppTheme.values) {
+        await pumpShowcaseAt(const Size(360, 800), theme);
+      }
+
+      // Representative portrait (430px) & wide desktop (1200px) across every shape family
+      for (final theme in const [
+        AppTheme.original,
+        AppTheme.royalPurple,
+        AppTheme.cyberPunk,
+        AppTheme.elGrito,
+        AppTheme.lipGloss,
+        AppTheme.lycheeLily,
+        AppTheme.beyondDark,
+      ]) {
+        await pumpShowcaseAt(const Size(430, 932), theme);
+        await pumpShowcaseAt(const Size(1200, 900), theme);
       }
 
       await themeProvider.setTheme(AppTheme.original);
