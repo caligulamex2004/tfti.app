@@ -58,3 +58,6 @@ app.*.map.json
 
 # Android build outputs
 android/build/
+
+# Store listing assets
+store_assets/
