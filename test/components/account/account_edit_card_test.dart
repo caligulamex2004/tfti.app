@@ -115,5 +115,58 @@ void main() {
       expect(updatedValue, isFalse);
       expect(saveCalled, isTrue);
     });
+
+    testWidgets(
+      'Typing in status or display name triggers onFieldChanged and Done action triggers onSave',
+      (WidgetTester tester) async {
+        int fieldChangeCount = 0;
+        int saveCount = 0;
+        final nameFocus = FocusNode();
+        final statusFocus = FocusNode();
+        addTearDown(() {
+          nameFocus.dispose();
+          statusFocus.dispose();
+        });
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: AccountEditCard(
+                  nameController: nameController,
+                  statusController: statusController,
+                  nameFocusNode: nameFocus,
+                  statusFocusNode: statusFocus,
+                  phoneNumber: '+1 (555) 019-2834',
+                  showPhoneNumber: true,
+                  onShowPhoneChanged: (_) {},
+                  selectedColorValue: Colors.blue.toARGB32(),
+                  colors: [Colors.blue, Colors.red],
+                  onColorSelected: (_) {},
+                  onSave: () => saveCount++,
+                  onFieldChanged: () => fieldChangeCount++,
+                ),
+              ),
+            ),
+          ),
+        );
+
+        final statusField = find.widgetWithText(
+          TextField,
+          "I'm feeling like...",
+        );
+        await tester.tap(statusField);
+        await tester.pump();
+        expect(statusFocus.hasFocus, isTrue);
+
+        await tester.enterText(statusField, 'Ready for tacos');
+        await tester.pump();
+        expect(fieldChangeCount, greaterThan(0));
+
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pump();
+        expect(saveCount, greaterThan(0));
+      },
+    );
   });
 }

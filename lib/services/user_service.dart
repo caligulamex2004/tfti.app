@@ -171,12 +171,17 @@ class UserService {
     return false;
   }
 
-  /// Registers an FCM token for push notifications
+  /// Registers an FCM token for push notifications on an existing user doc.
   static Future<void> saveFcmToken(String uid, String token) async {
-    await _firestore.collection('users').doc(uid).set({
-      'fcmTokens': FieldValue.arrayUnion([token]),
-      'lastActive': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    try {
+      await _firestore.collection('users').doc(uid).update({
+        'fcmTokens': FieldValue.arrayUnion([token]),
+        'lastActive': FieldValue.serverTimestamp(),
+      });
+    } on FirebaseException catch (e) {
+      if (e.code == 'not-found') return;
+      rethrow;
+    }
   }
 
   /// Unregisters an FCM token (e.g. on logout)

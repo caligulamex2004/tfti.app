@@ -1,6 +1,6 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'dart:typed_data';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -26,6 +26,201 @@ import '../utils/phone_formatter.dart';
 import '../utils/theme_provider.dart';
 import '../utils/responsive_layout.dart';
 
+/// Result of reconciling an incoming Firestore `users/{uid}` snapshot against
+/// the local edit state of [AccountPage].
+@visibleForTesting
+class AccountIdentitySnapshotResolution {
+  final bool hasLoadedInitialData;
+  final String? nextNameText;
+  final String initialName;
+  final String? nextStatusText;
+  final String initialStatus;
+  final bool showPhoneNumber;
+  final bool initialPhoneVisibility;
+
+  const AccountIdentitySnapshotResolution({
+    required this.hasLoadedInitialData,
+    required this.nextNameText,
+    required this.initialName,
+    required this.nextStatusText,
+    required this.initialStatus,
+    required this.showPhoneNumber,
+    required this.initialPhoneVisibility,
+  });
+}
+
+/// Pure reconciliation logic for [AccountPage] snapshots.
+///
+/// Prevents stub user documents (e.g. FCM-token-only writes before signup
+/// provisioning completes) from prematurely latching `_hasLoadedInitialData`
+/// with an empty displayName, and safely hydrates late-arriving remote
+/// displayName/status updates without clobbering active user edits.
+@visibleForTesting
+AccountIdentitySnapshotResolution resolveAccountIdentitySnapshot({
+  required Map<String, dynamic> data,
+  required String authDisplayName,
+  required bool hasLoadedInitialData,
+  required String currentNameText,
+  required String currentStatusText,
+  required String initialName,
+  required String initialStatus,
+  required bool isNameFocused,
+  required bool isStatusFocused,
+  required bool currentPhoneVisibility,
+  required bool initialPhoneVisibility,
+}) {
+  final serverName = (data['displayName'] as String?)?.trim() ?? '';
+  final cleanAuthName = authDisplayName.trim();
+  final resolvedName = serverName.isNotEmpty ? serverName : cleanAuthName;
+
+  final hasStatusKey =
+      data.containsKey('statusText') || data.containsKey('status');
+  final serverStatus =
+      (data['statusText'] ?? data['status'] ?? '').toString().trim();
+
+  final hasPhoneVisKey =
+      data.containsKey('isPhonePublic') || data.containsKey('showPhoneNumber');
+  final serverPhoneVisibility =
+      (data['isPhonePublic'] ?? data['showPhoneNumber']) != false;
+
+  final hasProfilePayload =
+      resolvedName.isNotEmpty ||
+      data.containsKey('username') ||
+      data.containsKey('createdAt') ||
+      hasStatusKey ||
+      hasPhoneVisKey;
+
+  if (!hasLoadedInitialData) {
+    if (!hasProfilePayload) {
+      return AccountIdentitySnapshotResolution(
+        hasLoadedInitialData: false,
+        nextNameText: null,
+        initialName: initialName,
+        nextStatusText: null,
+        initialStatus: initialStatus,
+        showPhoneNumber: currentPhoneVisibility,
+        initialPhoneVisibility: initialPhoneVisibility,
+      );
+    }
+
+    final shouldFillName =
+        !isNameFocused &&
+        currentNameText.trim().isEmpty &&
+        resolvedName.isNotEmpty;
+
+    final shouldFillStatus =
+        !isStatusFocused &&
+        currentStatusText.trim().isEmpty &&
+        serverStatus.isNotEmpty;
+
+    final nextPhoneVisibility =
+        hasPhoneVisKey ? serverPhoneVisibility : currentPhoneVisibility;
+
+    return AccountIdentitySnapshotResolution(
+      hasLoadedInitialData: true,
+      nextNameText: shouldFillName ? resolvedName : null,
+      initialName: resolvedName,
+      nextStatusText: shouldFillStatus ? serverStatus : null,
+      initialStatus: serverStatus,
+      showPhoneNumber: nextPhoneVisibility,
+      initialPhoneVisibility: nextPhoneVisibility,
+    );
+  }
+
+  String? nextNameText;
+  String nextInitialName = initialName;
+  if (resolvedName.isNotEmpty && resolvedName != initialName) {
+    final trimmedCurrent = currentNameText.trim();
+    if (!isNameFocused &&
+        (trimmedCurrent.isEmpty || trimmedCurrent == initialName)) {
+      nextNameText = resolvedName;
+      nextInitialName = resolvedName;
+    }
+  }
+
+  String? nextStatusText;
+  String nextInitialStatus = initialStatus;
+  if (hasStatusKey && serverStatus != initialStatus) {
+    if (!isStatusFocused && currentStatusText.trim() == initialStatus) {
+      nextStatusText = serverStatus;
+      nextInitialStatus = serverStatus;
+    }
+  }
+
+  bool nextPhoneVisibility = currentPhoneVisibility;
+  bool nextInitialPhoneVisibility = initialPhoneVisibility;
+  if (hasPhoneVisKey &&
+      serverPhoneVisibility != initialPhoneVisibility &&
+      currentPhoneVisibility == initialPhoneVisibility) {
+    nextPhoneVisibility = serverPhoneVisibility;
+    nextInitialPhoneVisibility = serverPhoneVisibility;
+  }
+
+  return AccountIdentitySnapshotResolution(
+    hasLoadedInitialData: true,
+    nextNameText: nextNameText,
+    initialName: nextInitialName,
+    nextStatusText: nextStatusText,
+    initialStatus: nextInitialStatus,
+    showPhoneNumber: nextPhoneVisibility,
+    initialPhoneVisibility: nextInitialPhoneVisibility,
+  );
+}
+
+/// Diff payload computed before calling [UserService.updateProfile].
+@visibleForTesting
+class AccountIdentityPatch {
+  final String? displayName;
+  final String? status;
+  final int? avatarColor;
+  final bool? isPhonePublic;
+
+  const AccountIdentityPatch({
+    this.displayName,
+    this.status,
+    this.avatarColor,
+    this.isPhonePublic,
+  });
+
+  bool get hasChanges =>
+      displayName != null ||
+      status != null ||
+      avatarColor != null ||
+      isPhonePublic != null;
+}
+
+/// Computes which identity fields should be written to Firestore.
+///
+/// An empty displayName is never written (protecting user identity), while
+/// independent fields (status, signature color, phone privacy) still save.
+@visibleForTesting
+AccountIdentityPatch computeAccountIdentityPatch({
+  required String currentName,
+  required String initialName,
+  required String currentStatus,
+  required String initialStatus,
+  required int currentColorValue,
+  required int initialColorValue,
+  required bool currentPhoneVisibility,
+  required bool initialPhoneVisibility,
+}) {
+  final trimmedName = currentName.trim();
+  final trimmedStatus = currentStatus.trim();
+
+  final nameChanged = trimmedName.isNotEmpty && trimmedName != initialName;
+  final statusChanged = trimmedStatus != initialStatus;
+  final colorChanged = currentColorValue != initialColorValue;
+  final phoneVisibilityChanged =
+      currentPhoneVisibility != initialPhoneVisibility;
+
+  return AccountIdentityPatch(
+    displayName: nameChanged ? trimmedName : null,
+    status: statusChanged ? trimmedStatus : null,
+    avatarColor: colorChanged ? currentColorValue : null,
+    isPhonePublic: phoneVisibilityChanged ? currentPhoneVisibility : null,
+  );
+}
+
 class AccountPage extends StatefulWidget {
   const AccountPage({super.key});
 
@@ -33,9 +228,11 @@ class AccountPage extends StatefulWidget {
   State<AccountPage> createState() => _AccountPageState();
 }
 
-class _AccountPageState extends State<AccountPage> {
+class _AccountPageState extends State<AccountPage> with WidgetsBindingObserver {
   final _nameController = TextEditingController();
   final _statusController = TextEditingController();
+  final _nameFocusNode = FocusNode();
+  final _statusFocusNode = FocusNode();
 
   String _phoneNumber = '';
   String? _currentUsername;
@@ -52,6 +249,7 @@ class _AccountPageState extends State<AccountPage> {
   String _originDate = "";
 
   StreamSubscription<DocumentSnapshot>? _userSub;
+  Timer? _autoSaveDebounceTimer;
   bool _hasLoadedInitialData = false;
   String _initialName = '';
   String _initialStatus = '';
@@ -75,20 +273,58 @@ class _AccountPageState extends State<AccountPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _nameFocusNode.addListener(_onNameFocusChanged);
+    _statusFocusNode.addListener(_onStatusFocusChanged);
     _listenToUserData();
   }
 
   @override
   void dispose() {
-    if (!_isSigningOutOrDeleting &&
-        _hasLoadedInitialData &&
-        _nameController.text.trim().isNotEmpty) {
+    WidgetsBinding.instance.removeObserver(this);
+    _autoSaveDebounceTimer?.cancel();
+    if (!_isSigningOutOrDeleting && _hasLoadedInitialData) {
       _autoSaveIdentity();
     }
     _userSub?.cancel();
+    _nameFocusNode.removeListener(_onNameFocusChanged);
+    _statusFocusNode.removeListener(_onStatusFocusChanged);
+    _nameFocusNode.dispose();
+    _statusFocusNode.dispose();
     _nameController.dispose();
     _statusController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _autoSaveIdentity();
+    }
+  }
+
+  void _onNameFocusChanged() {
+    if (!_nameFocusNode.hasFocus) {
+      _autoSaveIdentity();
+    }
+  }
+
+  void _onStatusFocusChanged() {
+    if (!_statusFocusNode.hasFocus) {
+      _autoSaveIdentity();
+    }
+  }
+
+  void _scheduleDebouncedSave() {
+    if (!_hasLoadedInitialData || _isSigningOutOrDeleting) return;
+    _autoSaveDebounceTimer?.cancel();
+    _autoSaveDebounceTimer = Timer(
+      const Duration(milliseconds: 600),
+      _autoSaveIdentity,
+    );
   }
 
   void _listenToUserData() {
@@ -111,6 +347,7 @@ class _AccountPageState extends State<AccountPage> {
         .listen((doc) {
           if (!doc.exists) return;
           final data = doc.data() as Map<String, dynamic>;
+          final latestAuthUser = FirebaseAuth.instance.currentUser;
 
           if (mounted) {
             setState(() {
@@ -140,59 +377,98 @@ class _AccountPageState extends State<AccountPage> {
                 );
               }
 
-              if (!_hasLoadedInitialData) {
-                final serverName = (data['displayName'] as String?)?.trim() ?? '';
-                final authName = (user.displayName ?? '').trim();
-                final resolvedName = serverName.isNotEmpty ? serverName : authName;
-                if (resolvedName.isNotEmpty) {
-                  _nameController.text = resolvedName;
-                }
-                _statusController.text = (data['statusText'] ?? data['status'] ?? '').toString();
-                _initialName = _nameController.text;
-                _initialStatus = _statusController.text;
-                _initialColorValue = _selectedColorValue;
-                _initialPhoneVisibility = (data['isPhonePublic'] ?? data['showPhoneNumber']) != false;
-                _showPhoneNumber = _initialPhoneVisibility;
-                _hasLoadedInitialData = true;
+              final wasInitialLoad = !_hasLoadedInitialData;
+              final resolved = resolveAccountIdentitySnapshot(
+                data: data,
+                authDisplayName: latestAuthUser?.displayName ?? '',
+                hasLoadedInitialData: _hasLoadedInitialData,
+                currentNameText: _nameController.text,
+                currentStatusText: _statusController.text,
+                initialName: _initialName,
+                initialStatus: _initialStatus,
+                isNameFocused: _nameFocusNode.hasFocus,
+                isStatusFocused: _statusFocusNode.hasFocus,
+                currentPhoneVisibility: _showPhoneNumber,
+                initialPhoneVisibility: _initialPhoneVisibility,
+              );
+
+              if (resolved.nextNameText != null) {
+                _nameController.text = resolved.nextNameText!;
               }
+              if (resolved.nextStatusText != null) {
+                _statusController.text = resolved.nextStatusText!;
+              }
+              _initialName = resolved.initialName;
+              _initialStatus = resolved.initialStatus;
+              if (wasInitialLoad && resolved.hasLoadedInitialData) {
+                _initialColorValue = _selectedColorValue;
+              }
+              _showPhoneNumber = resolved.showPhoneNumber;
+              _initialPhoneVisibility = resolved.initialPhoneVisibility;
+              _hasLoadedInitialData = resolved.hasLoadedInitialData;
             });
           }
         });
   }
 
   Future<void> _autoSaveIdentity() async {
+    _autoSaveDebounceTimer?.cancel();
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null || !_hasLoadedInitialData) return;
-
-    final String name = _nameController.text.trim();
-    final String status = _statusController.text.trim();
-
-    // Guard against saving an empty name (which wipes the user identity)
-    if (name.isEmpty) return;
-
-    final bool nameChanged = name != _initialName;
-    final bool statusChanged = status != _initialStatus;
-    final bool colorChanged = _selectedColorValue != _initialColorValue;
-    final bool phoneVisibilityChanged = _showPhoneNumber != _initialPhoneVisibility;
-
-    if (!nameChanged && !statusChanged && !colorChanged && !phoneVisibilityChanged) {
+    if (user == null || !_hasLoadedInitialData || _isSigningOutOrDeleting) {
       return;
+    }
+
+    final patch = computeAccountIdentityPatch(
+      currentName: _nameController.text,
+      initialName: _initialName,
+      currentStatus: _statusController.text,
+      initialStatus: _initialStatus,
+      currentColorValue: _selectedColorValue,
+      initialColorValue: _initialColorValue,
+      currentPhoneVisibility: _showPhoneNumber,
+      initialPhoneVisibility: _initialPhoneVisibility,
+    );
+
+    if (!patch.hasChanges) {
+      return;
+    }
+
+    final prevName = _initialName;
+    final prevStatus = _initialStatus;
+    final prevColor = _initialColorValue;
+    final prevPhone = _initialPhoneVisibility;
+
+    if (patch.displayName != null) _initialName = patch.displayName!;
+    if (patch.status != null) _initialStatus = patch.status!;
+    if (patch.avatarColor != null) _initialColorValue = patch.avatarColor!;
+    if (patch.isPhonePublic != null) {
+      _initialPhoneVisibility = patch.isPhonePublic!;
     }
 
     try {
       await UserService.updateProfile(
         uid: user.uid,
-        displayName: nameChanged ? name : null,
-        status: statusChanged ? status : null,
-        avatarColor: colorChanged ? _selectedColorValue : null,
-        isPhonePublic: phoneVisibilityChanged ? _showPhoneNumber : null,
-        isSearchableByPhone: phoneVisibilityChanged ? _showPhoneNumber : null,
+        displayName: patch.displayName,
+        status: patch.status,
+        avatarColor: patch.avatarColor,
+        isPhonePublic: patch.isPhonePublic,
+        isSearchableByPhone: patch.isPhonePublic,
       );
-      _initialName = name;
-      _initialStatus = status;
-      _initialColorValue = _selectedColorValue;
-      _initialPhoneVisibility = _showPhoneNumber;
     } catch (e) {
+      if (patch.displayName != null && _initialName == patch.displayName) {
+        _initialName = prevName;
+      }
+      if (patch.status != null && _initialStatus == patch.status) {
+        _initialStatus = prevStatus;
+      }
+      if (patch.avatarColor != null &&
+          _initialColorValue == patch.avatarColor) {
+        _initialColorValue = prevColor;
+      }
+      if (patch.isPhonePublic != null &&
+          _initialPhoneVisibility == patch.isPhonePublic) {
+        _initialPhoneVisibility = prevPhone;
+      }
       debugPrint("Error auto-saving identity: $e");
     }
   }
@@ -629,6 +905,8 @@ class _AccountPageState extends State<AccountPage> {
                           AccountEditCard(
                             nameController: _nameController,
                             statusController: _statusController,
+                            nameFocusNode: _nameFocusNode,
+                            statusFocusNode: _statusFocusNode,
                             phoneNumber: _phoneNumber,
                             showPhoneNumber: _showPhoneNumber,
                             onShowPhoneChanged: (val) {
@@ -640,6 +918,7 @@ class _AccountPageState extends State<AccountPage> {
                               setState(() => _selectedColorValue = col.toARGB32());
                             },
                             onSave: _autoSaveIdentity,
+                            onFieldChanged: _scheduleDebouncedSave,
                           ),
                         ],
                       ),
@@ -704,6 +983,8 @@ class _AccountPageState extends State<AccountPage> {
                   AccountEditCard(
                     nameController: _nameController,
                     statusController: _statusController,
+                    nameFocusNode: _nameFocusNode,
+                    statusFocusNode: _statusFocusNode,
                     phoneNumber: _phoneNumber,
                     showPhoneNumber: _showPhoneNumber,
                     onShowPhoneChanged: (val) {
@@ -715,6 +996,7 @@ class _AccountPageState extends State<AccountPage> {
                       setState(() => _selectedColorValue = col.toARGB32());
                     },
                     onSave: _autoSaveIdentity,
+                    onFieldChanged: _scheduleDebouncedSave,
                   ),
                   const SizedBox(height: 24),
                   AccountSettingsCard(

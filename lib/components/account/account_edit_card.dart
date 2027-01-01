@@ -4,6 +4,8 @@ import 'package:material_symbols_icons/symbols.dart';
 class AccountEditCard extends StatelessWidget {
   final TextEditingController nameController;
   final TextEditingController statusController;
+  final FocusNode? nameFocusNode;
+  final FocusNode? statusFocusNode;
   final String phoneNumber;
   final bool showPhoneNumber;
   final ValueChanged<bool> onShowPhoneChanged;
@@ -11,11 +13,14 @@ class AccountEditCard extends StatelessWidget {
   final List<Color> colors;
   final ValueChanged<Color> onColorSelected;
   final VoidCallback onSave;
+  final VoidCallback? onFieldChanged;
 
   const AccountEditCard({
     super.key,
     required this.nameController,
     required this.statusController,
+    this.nameFocusNode,
+    this.statusFocusNode,
     required this.phoneNumber,
     required this.showPhoneNumber,
     required this.onShowPhoneChanged,
@@ -23,6 +28,7 @@ class AccountEditCard extends StatelessWidget {
     required this.colors,
     required this.onColorSelected,
     required this.onSave,
+    this.onFieldChanged,
   });
 
   void _showPhonePrivacyInfo(BuildContext context) {
@@ -92,8 +98,10 @@ class AccountEditCard extends StatelessWidget {
           // DISPLAY NAME
           TextField(
             controller: nameController,
+            focusNode: nameFocusNode,
             textInputAction: TextInputAction.next,
             maxLength: 50,
+            onChanged: (_) => onFieldChanged?.call(),
             style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 16,
@@ -128,14 +136,20 @@ class AccountEditCard extends StatelessWidget {
               FocusManager.instance.primaryFocus?.unfocus();
               onSave();
             },
+            onSubmitted: (_) {
+              FocusManager.instance.primaryFocus?.unfocus();
+              onSave();
+            },
           ),
           const SizedBox(height: 16),
 
           // MOOD / STATUS
           TextField(
             controller: statusController,
+            focusNode: statusFocusNode,
             textInputAction: TextInputAction.done,
             maxLength: 35,
+            onChanged: (_) => onFieldChanged?.call(),
             style: TextStyle(
               fontWeight: FontWeight.w500,
               fontSize: 15,
@@ -167,6 +181,10 @@ class AccountEditCard extends StatelessWidget {
               onSave();
             },
             onEditingComplete: () {
+              FocusManager.instance.primaryFocus?.unfocus();
+              onSave();
+            },
+            onSubmitted: (_) {
               FocusManager.instance.primaryFocus?.unfocus();
               onSave();
             },

@@ -234,19 +234,28 @@ class _LoginPageState extends State<LoginPage> {
               mounted ? _usernameController.text.trim() : '';
 
           try {
-            final userCredential = await FirebaseAuth.instance
-                .signInWithCredential(credential);
-            final user = userCredential.user;
-            if (user != null) {
-              await AuthService.ensureUserDocExists(
-                user: user,
-                enteredName: currentName,
-                enteredUsername: currentUsername,
-                agreedToToS: _agreedToToS,
-                agreedToPrivacy: _agreedToPrivacy,
-              );
-              await AuthService.saveDeviceToken(user);
-            }
+            await AuthService.runWithProfileProvisioning(() async {
+              final userCredential = await FirebaseAuth.instance
+                  .signInWithCredential(credential);
+              final user = userCredential.user;
+              if (user != null) {
+                try {
+                  await AuthService.ensureUserDocExists(
+                    user: user,
+                    enteredName: currentName,
+                    enteredUsername: currentUsername,
+                    agreedToToS: _agreedToToS,
+                    agreedToPrivacy: _agreedToPrivacy,
+                  );
+                } catch (_) {
+                  try {
+                    await FirebaseAuth.instance.signOut();
+                  } catch (_) {}
+                  rethrow;
+                }
+                await AuthService.saveDeviceToken(user);
+              }
+            });
           } catch (e) {
             debugPrint("Auto-verify error: $e");
             if (mounted) {
@@ -333,21 +342,30 @@ class _LoginPageState extends State<LoginPage> {
         smsCode: _otpController.text.trim(),
       );
 
-      final userCredential = await FirebaseAuth.instance.signInWithCredential(
-        credential,
-      );
-      final user = userCredential.user;
-
-      if (user != null) {
-        await AuthService.ensureUserDocExists(
-          user: user,
-          enteredName: currentName,
-          enteredUsername: currentUsername,
-          agreedToToS: _agreedToToS,
-          agreedToPrivacy: _agreedToPrivacy,
+      await AuthService.runWithProfileProvisioning(() async {
+        final userCredential = await FirebaseAuth.instance.signInWithCredential(
+          credential,
         );
-        await AuthService.saveDeviceToken(user);
-      }
+        final user = userCredential.user;
+
+        if (user != null) {
+          try {
+            await AuthService.ensureUserDocExists(
+              user: user,
+              enteredName: currentName,
+              enteredUsername: currentUsername,
+              agreedToToS: _agreedToToS,
+              agreedToPrivacy: _agreedToPrivacy,
+            );
+          } catch (_) {
+            try {
+              await FirebaseAuth.instance.signOut();
+            } catch (_) {}
+            rethrow;
+          }
+          await AuthService.saveDeviceToken(user);
+        }
+      });
     } on FirebaseAuthException catch (e) {
       if (!mounted) {
         return;

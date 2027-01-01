@@ -312,15 +312,25 @@ class NotificationService {
     }
   }
 
-  /// Atomically saves the device token to the user document.
+  /// Atomically saves the device token to an existing user document.
   /// Preserves both the new `fcmTokens` array and legacy `fcmToken` string.
+  /// Uses `.update()` instead of `.set(..., merge: true)` so token syncs can
+  /// never create a stub `users/{uid}` document without `displayName`/`username`.
   Future<void> _saveTokenToFirestore(String uid, String token) async {
     try {
-      await FirebaseFirestore.instance.collection('users').doc(uid).set({
+      await FirebaseFirestore.instance.collection('users').doc(uid).update({
         'fcmToken': token, // Legacy fallback
         'fcmTokens': FieldValue.arrayUnion([token]), // Multi-device array
         'lastActive': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      });
+    } on FirebaseException catch (e) {
+      if (e.code == 'not-found') {
+        debugPrint(
+          'Skipping FCM token write: user profile $uid not yet created.',
+        );
+        return;
+      }
+      debugPrint('Error saving token to Firestore: $e');
     } catch (e) {
       debugPrint('Error saving token to Firestore: $e');
     }

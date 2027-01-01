@@ -61,6 +61,35 @@ class AuthPhoneField extends StatelessWidget {
 }
 
 class AuthService {
+  /// Signals that post-authentication profile provisioning (`ensureUserDocExists`)
+  /// is currently running so `AuthWrapper` keeps `LoginPage` mounted and does not
+  /// prematurely mount `MainShell`/`AccountPage` before `users/{uid}` is created.
+  static final ValueNotifier<bool> isProvisioningProfile = ValueNotifier<bool>(
+    false,
+  );
+
+  static int _provisioningDepth = 0;
+
+  static Future<T> runWithProfileProvisioning<T>(
+    Future<T> Function() action,
+  ) async {
+    _provisioningDepth++;
+    if (!isProvisioningProfile.value) {
+      isProvisioningProfile.value = true;
+    }
+    try {
+      return await action();
+    } finally {
+      _provisioningDepth--;
+      if (_provisioningDepth <= 0) {
+        _provisioningDepth = 0;
+        if (isProvisioningProfile.value) {
+          isProvisioningProfile.value = false;
+        }
+      }
+    }
+  }
+
   static Future<void> saveDeviceToken(User user) async {
     try {
       await NotificationService.instance.syncDeviceToken();
@@ -81,7 +110,7 @@ class AuthService {
         .doc(user.uid);
     final docSnapshot = await userDoc.get();
 
-    String finalName = enteredName;
+    String finalName = enteredName.trim();
     if (finalName.isEmpty) {
       finalName = user.phoneNumber ?? "Unknown User";
     }

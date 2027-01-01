@@ -18,6 +18,7 @@ import 'pages/squad_page.dart';
 import 'pages/teams_page.dart';
 import 'pages/account_page.dart';
 import 'firebase_options.dart';
+import 'utils/auth_service.dart';
 import 'utils/feed_preferences.dart';
 import 'utils/theme_provider.dart';
 import 'theme/app_theme_personality.dart';
@@ -157,16 +158,24 @@ class AuthWrapper extends StatelessWidget {
     return StreamBuilder<User?>(
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return Scaffold(
-            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-            body: const Center(child: CircularProgressIndicator()),
-          );
-        }
-        if (snapshot.hasData) {
-          return const MainShell();
-        }
-        return const LoginPage();
+        return ValueListenableBuilder<bool>(
+          valueListenable: AuthService.isProvisioningProfile,
+          builder: (context, isProvisioning, _) {
+            if (isProvisioning) {
+              return const LoginPage();
+            }
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return Scaffold(
+                backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+                body: const Center(child: CircularProgressIndicator()),
+              );
+            }
+            if (snapshot.hasData) {
+              return const MainShell();
+            }
+            return const LoginPage();
+          },
+        );
       },
     );
   }
